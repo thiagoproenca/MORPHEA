@@ -16,6 +16,7 @@ import {
   SpaceFolderRegistry,
   type RememberedFolder,
 } from "@morphea/store-web";
+import { TEXT_KEY } from "@morphea/plugin-text";
 import { openSpace, SpaceError, type YjsSpace } from "@morphea/store-yjs";
 import type { App } from "./boot";
 import { seedDemo } from "./demo";
@@ -128,7 +129,12 @@ export async function openDemo(app: App): Promise<OpenSpace> {
   const files = new MemorySpaceStore();
   const space = await openSpace(files, { create: true });
   space.setIdentity({ name: "Demonstração", color: "#2f9e6b" });
-  seedDemo(space.tree, app.host);
+  const content = seedDemo(space.tree, app.host);
+  for (const [id, text] of content) {
+    const handle = await space.openDocument(id);
+    handle.doc.getText(TEXT_KEY).insert(0, text);
+    await handle.release();
+  }
   await space.flush();
   return attach(app, space, files, "Demonstração", "demo");
 }

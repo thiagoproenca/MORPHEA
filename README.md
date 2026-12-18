@@ -17,8 +17,8 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 | 4 | Configurações em camadas, tokens, temas, escolha de tema no primeiro uso | Feito (a tela de boas-vindas entra no passo 6) |
 | 5 | API de plugins (registros) e plugin de exemplo | Feito |
 | 6 | Shell: dockview, Task Bar, painel lateral, Information Bar, paleta | Feito |
-| 7 | Tipo de documento provisório "texto simples" | Próximo |
-| 8 | App desktop com Tauri e adaptador `store-fs` | — |
+| 7 | Tipo de documento provisório "texto simples" | Feito |
+| 8 | App desktop com Tauri e adaptador `store-fs` | Próximo |
 | 9 | Testes do portão com Playwright | — |
 
 ## Como rodar
@@ -50,6 +50,7 @@ packages/
   store-web/    bytes do Space no navegador
   store-fs/     bytes do Space no desktop
 plugins/
+  text/         tipo de documento "Texto" (texto simples sobre Y.Text)
   today/        plugin de exemplo: "Inserir data de hoje"
 apps/
   web/          versão web (Vite + React): escolhe o Space e monta o shell

@@ -15,7 +15,8 @@ export function StartScreen(props: { app: App; onOpen(space: OpenSpace): void })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
-  const folderAccess = supportsFolderAccess();
+  // Dentro de outra página (iframe), o navegador bloqueia o seletor de pastas.
+  const folderAccess = supportsFolderAccess() && window.self === window.top;
   const browserStorage = app.userStorage !== null;
 
   useEffect(() => {
