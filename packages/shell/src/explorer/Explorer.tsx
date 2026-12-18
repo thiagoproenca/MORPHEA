@@ -475,7 +475,10 @@ function NoteButton(props: {
       }}
       onDoubleClick={(e) => e.stopPropagation()}
       className={[
-        "ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-control hover:bg-hover hover:text-fg",
+        // A linha já fica com bg-hover sob o mouse (e bg-active selecionada): o botão
+        // usa um tom acima do fundo dela, senão o quadrado some no fundo.
+        "ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-control hover:text-fg",
+        props.emphasize ? "hover:bg-line-strong" : "hover:bg-active",
         props.hasNote ? "text-muted" : "text-faint",
         props.hasNote || props.emphasize ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
       ].join(" ")}
