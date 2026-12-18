@@ -19,3 +19,61 @@ export {
 export { assertSpacePath, SpacePathError, type SpaceStore } from "./storage/space-store";
 export { MemorySpaceStore } from "./storage/memory-space-store";
 export type { SaveEvents, SaveState } from "./storage/save";
+export {
+  isValidSettingId,
+  validateSettingValue,
+  type SettingDefinition,
+  type SettingSchema,
+  type SettingScope,
+} from "./settings/schema";
+export {
+  Settings,
+  SettingsError,
+  type SettingInspection,
+  type SettingProblem,
+  type SettingsEvents,
+  type SettingsLayer,
+  type SettingSource,
+} from "./settings/settings";
+export {
+  parseSettingsJson,
+  serializeSettings,
+  SettingsFile,
+  SPACE_SETTINGS_PATH,
+  USER_SETTINGS_PATH,
+  type ParsedSettings,
+} from "./settings/settings-file";
+export {
+  BUILT_IN_COLORS,
+  cssVar,
+  isTokenName,
+  TOKEN_NAMES,
+  TOKENS,
+  type ColorScheme,
+  type ThemableToken,
+  type TokenInfo,
+  type TokenName,
+  type TokenValues,
+} from "./appearance/tokens";
+export {
+  checkCss,
+  checkThemePackage,
+  checkTokenValue,
+  type ThemeCheck,
+  type ThemePackage,
+} from "./appearance/theme-package";
+export {
+  APPEARANCE_SETTINGS,
+  appearanceFromSettings,
+  computeTokens,
+  contrastRatio,
+  needsThemeChoice,
+  readableOn,
+  registerAppearanceSettings,
+  resolveColorScheme,
+  tokensToCss,
+  type AppearanceInput,
+  type Density,
+  type ThemeSetting,
+} from "./appearance/appearance";
+export { listCssSnippets, loadCssSnippets, SNIPPETS_DIR, type CssSnippet } from "./appearance/snippets";
