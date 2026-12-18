@@ -20,14 +20,16 @@ export interface DocumentPanelParams {
 
 const THEME: DockviewTheme = { name: "morphea", className: "dockview-theme-morphea" };
 
-export const panelId = (docId: string) => `doc:${docId}`;
+let panelCounter = 0;
 
 /** Abre um documento numa aba (ou ativa a aba que já existe). */
 export function openDocumentIn(services: WorkbenchServices, docId: string, options: OpenOptions = {}): void {
   const api = services.dock.api;
   const node = services.session.tree.get(docId);
   if (!api || !node || node.kind !== "document") return;
-  const existing = api.getPanel(panelId(docId));
+  const isDoc = (p: { params?: unknown }) => (p.params as DocumentPanelParams | undefined)?.docId === docId;
+  // Prefere a aba do documento no grupo ativo; senão, qualquer aba dele.
+  const existing = api.activeGroup?.panels.find(isDoc) ?? api.panels.find(isDoc);
   if (existing && !options.split) {
     existing.api.setActive();
     if (!options.preview && (existing.params as DocumentPanelParams | undefined)?.preview) {
@@ -38,12 +40,12 @@ export function openDocumentIn(services: WorkbenchServices, docId: string, optio
   // A aba provisória anterior dá lugar à nova.
   if (options.preview) {
     const old = api.panels.find((p) => (p.params as DocumentPanelParams | undefined)?.preview);
-    if (old && old.id !== panelId(docId)) old.api.close();
+    old?.api.close();
   }
   const reference = api.activePanel;
-  if (existing && options.split) existing.api.close();
+  // Cada aba tem id próprio: o mesmo documento pode estar aberto em dois grupos.
   api.addPanel({
-    id: panelId(docId),
+    id: `doc:${docId}:${Date.now().toString(36)}${(panelCounter++).toString(36)}`,
     component: "document",
     tabComponent: "document",
     title: node.name,

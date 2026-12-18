@@ -24,10 +24,8 @@ function MountedView({ view }: { view: ViewDefinition }): ReactElement {
     const el = ref.current;
     if (!el) return;
     const handle = view.mount(el, { workspace });
-    return () => {
-      handle.dispose();
-      el.replaceChildren();
-    };
+    // A vista limpa o que montou; apagar o elemento antes quebraria vistas em React.
+    return () => handle.dispose();
   }, [view, workspace]);
   return <div ref={ref} className="h-full" />;
 }
