@@ -16,6 +16,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Os testes do store-web rodam num Chromium de verdade (OPFS, File System Access, IndexedDB).
+      - run: pnpm --filter @morphea/store-web exec playwright install --with-deps chromium
       - run: pnpm typecheck
       - run: pnpm lint:boundaries
       - run: pnpm test

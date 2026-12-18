@@ -2,16 +2,22 @@
   "name": "@morphea/store-web",
   "version": "0.0.0",
   "private": true,
-  "description": "Armazenamento de Spaces no navegador: pasta local (File System Access) ou armazenamento do navegador.",
+  "description": "Armazenamento de Spaces no navegador: pasta do disco (Chrome e Edge) ou armazenamento privado do navegador (OPFS).",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@morphea/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "5.1.2",
+    "playwright": "1.66.1",
+    "vitest": "5.1.2"
   }
 }
