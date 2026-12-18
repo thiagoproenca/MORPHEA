@@ -1,5 +1,5 @@
 import { TreeError, type ContainerKind, type NodeId, type ParentId, type ResolvedTree, type TreeNode } from "@morphea/core";
-import { ChevronRight, ChevronsUpDown, FilePlus, FolderPlus, ListCollapse, PackagePlus } from "lucide-react";
+import { ChevronRight, ChevronsRight, ChevronsUpDown, FilePlus, FolderPlus, ListCollapse, PackagePlus, Plus } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -107,18 +107,9 @@ export function Explorer(): ReactElement {
 
   const activate = (node: TreeNode, pin: boolean) => {
     setSelected(node.id);
-    if (node.kind === "document") {
-      services.openDocument(node.id, { preview: !pin });
-      return;
-    }
-    // Estrutura com Nota associada: o clique abre a nota (ADR-017); sem nota, abre ou fecha.
-    const note = tree.noteOf.get(node.id);
-    if (note) {
-      services.openDocument(note, { preview: !pin });
-      ui.toggleExpanded(node.id, true);
-    } else {
-      ui.toggleExpanded(node.id);
-    }
+    if (node.kind === "document") services.openDocument(node.id, { preview: !pin });
+    // Pasta e projeto só abrem ou fecham; a nota fica no botão do fim da linha.
+    else ui.toggleExpanded(node.id);
   };
 
   const openMenu = (event: MouseEvent, node: TreeNode | null) => {
@@ -138,18 +129,18 @@ export function Explorer(): ReactElement {
         const hasNote = tree.noteOf.has(node.id);
         items.push(
           hasNote
-            ? { label: "Desassociar nota", icon: "unlink", run: () => tryRun(() => session.tree.detachNote(node.id)) }
+            ? { label: "Abrir nota", icon: "chevrons-right", shortcut: "Alt+Enter", run: () => noteAction(services, tree, node.id) }
             : {
-                label: "Criar nota associada",
-                icon: "sticky-note",
+                label: "Adicionar nota",
+                icon: "plus",
+                shortcut: "Alt+Enter",
                 disabled: !defaultDocType(services),
-                run: () =>
-                  tryRun(() => {
-                    const note = session.tree.attachNote(node.id, { docType: defaultDocType(services) });
-                    services.openDocument(note.id);
-                  }),
+                run: () => noteAction(services, tree, node.id),
               },
         );
+        if (hasNote) {
+          items.push({ label: "Desassociar nota", icon: "unlink", run: () => tryRun(() => session.tree.detachNote(node.id)) });
+        }
       }
       items.push(
         { label: "Renomear", icon: "pencil", shortcut: "F2", run: () => setRenaming(node.id) },
@@ -199,7 +190,9 @@ export function Explorer(): ReactElement {
         }
         break;
       case "Enter":
-        if (row) activate(row.node, true);
+        // Alt+Enter numa pasta ou projeto: o mesmo que o botão da nota.
+        if (row && event.altKey && row.node.kind !== "document") noteAction(services, tree, row.node.id);
+        else if (row) activate(row.node, true);
         break;
       case "F2":
         if (row) setRenaming(row.node.id);
@@ -380,8 +373,8 @@ function TreeRow(props: {
       ) : (
         <span className={`min-w-0 flex-1 truncate ${node.kind === "project" ? "font-medium" : ""}`}>{node.name}</span>
       )}
-      {hasNote && !props.renaming && (
-        <span title="Tem nota associada" className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-faint" />
+      {isContainer && !props.renaming && (
+        <NoteButton structureId={node.id} name={node.name} hasNote={hasNote} tree={tree} emphasize={props.selected} />
       )}
     </div>
   );
@@ -430,19 +423,85 @@ function EmptyTree({ onCreate }: { onCreate(kind: "document" | ContainerKind): v
   );
 }
 
-function SpaceSwitcher(): ReactElement {
-  const { session, switchSpace } = useServices();
+/**
+ * Nota associada de uma estrutura (ADR-017): abre a que existe ou cria uma.
+ * Devolve false se não há tipo de documento para criar a nota.
+ */
+function noteAction(services: WorkbenchServices, tree: ResolvedTree, structureId: ParentId): boolean {
+  const existing = tree.noteOf.get(structureId);
+  if (existing) {
+    services.openDocument(existing);
+    return true;
+  }
+  const docType = defaultDocType(services);
+  if (!docType) {
+    services.ui.toast("Nenhum tipo de documento instalado para criar a nota", "error");
+    return false;
+  }
+  try {
+    const note = services.session.tree.attachNote(structureId, { docType });
+    services.openDocument(note.id);
+    return true;
+  } catch (error) {
+    services.ui.toast(error instanceof TreeError ? error.message : "Não foi possível criar a nota", "error");
+    return false;
+  }
+}
+
+/**
+ * Botão no fim da linha de pasta, projeto ou Space: "»" abre a nota associada,
+ * "+" cria uma. O "»" fica sempre à vista, porque mostra que a nota existe;
+ * o "+" aparece ao passar o mouse ou com a linha selecionada, para a árvore
+ * não ficar cheia de botões.
+ */
+function NoteButton(props: {
+  structureId: ParentId;
+  name: string;
+  hasNote: boolean;
+  tree: ResolvedTree;
+  emphasize?: boolean;
+}): ReactElement {
+  const services = useServices();
+  const label = props.hasNote ? `Abrir a nota de “${props.name}”` : `Adicionar nota a “${props.name}”`;
   return (
     <button
       type="button"
-      onClick={switchSpace}
-      title="Trocar de Space"
-      className="flex h-bar shrink-0 items-center gap-2 border-t border-line px-3 text-left hover:bg-hover"
+      title={label}
+      aria-label={label}
+      tabIndex={-1}
+      onClick={(e) => {
+        e.stopPropagation();
+        noteAction(services, props.tree, props.structureId);
+      }}
+      onDoubleClick={(e) => e.stopPropagation()}
+      className={[
+        "ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-control hover:bg-hover hover:text-fg",
+        props.hasNote ? "text-muted" : "text-faint",
+        props.hasNote || props.emphasize ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+      ].join(" ")}
     >
-      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-space" />
-      <span className="min-w-0 flex-1 truncate font-medium">{session.name}</span>
-      <ChevronsUpDown size={14} className="shrink-0 text-faint" />
+      {props.hasNote ? <ChevronsRight size={14} strokeWidth={2} /> : <Plus size={14} strokeWidth={2} />}
     </button>
+  );
+}
+
+function SpaceSwitcher(): ReactElement {
+  const { session, switchSpace } = useServices();
+  const tree = useTree();
+  return (
+    <div className="group flex h-bar shrink-0 items-center gap-1 border-t border-line pr-2">
+      <button
+        type="button"
+        onClick={switchSpace}
+        title="Trocar de Space"
+        className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 text-left hover:bg-hover"
+      >
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-space" />
+        <span className="min-w-0 flex-1 truncate font-medium">{session.name}</span>
+        <ChevronsUpDown size={14} className="shrink-0 text-faint" />
+      </button>
+      <NoteButton structureId={null} name={session.name} hasNote={tree.noteOf.has(null)} tree={tree} />
+    </div>
   );
 }
 
