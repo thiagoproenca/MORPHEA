@@ -7,6 +7,7 @@
  *   plugin-api  -> só depende do core
  *   mod-*       -> só depende da plugin-api (módulos são plugins internos)
  *   store-*     -> só depende do core
+ *   store-yjs   -> o formato do Space; único pacote do núcleo de dados que importa yjs
  *   shell       -> nunca importa módulos nem adaptadores de armazenamento
  *   apps/*      -> montam tudo; podem importar qualquer pacote
  */
@@ -25,6 +26,21 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/core/" },
       to: { path: "^packages/", pathNot: "^packages/core/" },
+    },
+    {
+      name: "core-sem-dependencias-externas",
+      comment: "O código do core não importa pacotes npm: o modelo de domínio não depende de biblioteca nenhuma.",
+      severity: "error",
+      from: { path: "^packages/core/src/" },
+      to: { dependencyTypes: ["npm", "npm-dev", "npm-peer", "npm-optional", "npm-no-pkg", "npm-unknown", "unknown"] },
+    },
+    {
+      name: "yjs-so-no-formato",
+      comment:
+        "O Yjs é o formato do Space e fica em store-yjs (ADR-018). Core, API de plugins, shell e adaptadores de bytes não o conhecem.",
+      severity: "error",
+      from: { path: "^packages/(core|plugin-api|shell|store-web|store-fs)/" },
+      to: { path: ["^yjs$", "node_modules/yjs/"] },
     },
     {
       name: "plugin-api-so-core",
@@ -56,8 +72,8 @@ module.exports = {
     },
   ],
   options: {
+    // Não segue o que está em node_modules, mas mantém os imports visíveis para as regras.
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "node_modules" },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "tsconfig.base.json" },
     enhancedResolveOptions: {

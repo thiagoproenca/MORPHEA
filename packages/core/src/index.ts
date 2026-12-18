@@ -16,3 +16,6 @@ export {
   type SpaceTreeOptions,
   type TreeEvents,
 } from "./tree/tree";
+export { assertSpacePath, SpacePathError, type SpaceStore } from "./storage/space-store";
+export { MemorySpaceStore } from "./storage/memory-space-store";
+export type { SaveEvents, SaveState } from "./storage/save";

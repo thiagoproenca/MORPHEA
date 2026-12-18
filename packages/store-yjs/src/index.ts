@@ -1,0 +1,21 @@
+/**
+ * Formato do Space em Yjs (ADR-003, ADR-018). Único pacote que importa `yjs`.
+ *
+ * Funciona sobre qualquer `SpaceStore` do core: memória nos testes, pasta no
+ * navegador ou no desktop. Quem monta o app escolhe o armazenamento e chama
+ * `openSpace`.
+ */
+export { AutoSaver, type AutoSaveOptions } from "./autosave";
+export {
+  DOCS_DIR,
+  documentPath,
+  FORMAT_VERSION,
+  openSpace,
+  SPACE_FILE,
+  SpaceError,
+  YjsSpace,
+  type DocumentHandle,
+  type OpenSpaceOptions,
+  type SpaceErrorCode,
+} from "./space";
+export { NODES_KEY, YTreeStore } from "./tree-store";

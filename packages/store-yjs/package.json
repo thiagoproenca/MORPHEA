@@ -1,0 +1,19 @@
+{
+  "name": "@morphea/store-yjs",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Formato do Space em Yjs (space.yjs e docs/<id>.yjs) e salvamento automático, sobre qualquer SpaceStore.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@morphea/core": "workspace:*",
+    "yjs": "^13.6.33"
+  }
+}
