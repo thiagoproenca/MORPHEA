@@ -21,6 +21,10 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 | 8 | App desktop com Tauri e adaptador `store-fs` | Próximo |
 | 9 | Testes do portão com Playwright | — |
 
+## Versão web
+
+A cada merge no `master`, a versão web é publicada em **https://thiagoproenca.github.io/MORPHEA/** (workflow `pages.yml`).
+
 ## Como rodar
 
 Requisitos: Node 22 ou mais novo e pnpm 10.
