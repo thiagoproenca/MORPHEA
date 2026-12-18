@@ -14,8 +14,8 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 | 2 | Modelo de domínio do `core`: IDs, ordenação, árvore, Notas associadas, eventos | Feito |
 | 3 | Armazenamento: `SpaceStore`, formato Yjs, memória, salvamento automático | Feito |
 | 3b | Adaptador do navegador (`store-web`): pasta do disco e armazenamento do navegador | Feito |
-| 4 | Configurações em camadas, tokens, temas, escolha de tema no primeiro uso | Próximo |
-| 5 | API de plugins (registros) e plugin de exemplo | — |
+| 4 | Configurações em camadas, tokens, temas, escolha de tema no primeiro uso | Feito (a tela de boas-vindas entra no passo 6) |
+| 5 | API de plugins (registros) e plugin de exemplo | Próximo |
 | 6 | Shell: dockview, Task Bar, painel lateral, Information Bar, paleta | — |
 | 7 | Tipo de documento provisório "texto simples" | — |
 | 8 | App desktop com Tauri e adaptador `store-fs` | — |
@@ -113,6 +113,23 @@ const space = await openSpace(new BrowserSpaceStore(pasta), { create: true });
 await new SpaceFolderRegistry().remember(space.id, pasta);
 await requestPersistentStorage();                    // evita que o navegador apague o armazenamento
 ```
+
+## Configurações e aparência
+
+**Configurações** (`packages/core/src/settings`): toda configuração é registrada com esquema (tipo, padrão, onde pode ser definida). Valem em camadas: padrão < usuário < Space.
+
+- Arquivos: `settings.json` na pasta de configurações do app (usuário) e `.morphea/settings.json` na pasta do Space.
+- Valor inválido no arquivo é ignorado e listado em `problems()`; o padrão vale no lugar.
+- Valor de configuração de plugin desativado é preservado ao gravar.
+- Arquivo com erro de JSON não é sobrescrito: `SettingsFile.error` diz o que corrigir.
+
+**Aparência** (`packages/core/src/appearance`, ADR-014):
+
+- Tokens semânticos viram variáveis CSS `--mo-*`. Nenhum componente usa cor, espaço, raio ou fonte soltos.
+- Temas claro e escuro embutidos, com contraste WCAG AA verificado em teste.
+- Configurações: tema (sistema, claro, escuro), cor de destaque, densidade, tamanhos e fontes, por usuário ou por Space.
+- `needsThemeChoice` controla a tela de boas-vindas: até a escolha, o app segue o sistema.
+- Temas da comunidade (`theme.json` + CSS) e snippets (`.morphea/snippets/*.css`) só sobrepõem tokens e CSS. Tudo o que busca algo na rede (`url()` externo, `@import`, `image-set()`) é recusado: CSS sem código ainda consegue vazar o que se digita para um servidor de fora.
 
 ## Licença
 
