@@ -1,0 +1,17 @@
+{
+  "name": "@morphea/plugin-api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "API pública de plugins do MORPHÈA. Também usada pelos módulos próprios (Nota, Canvas, Grafo).",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@morphea/core": "workspace:*"
+  }
+}

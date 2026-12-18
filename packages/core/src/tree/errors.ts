@@ -1,0 +1,18 @@
+export type TreeErrorCode =
+  | "not-found"
+  | "invalid-name"
+  | "invalid-parent"
+  | "invalid-move"
+  | "note-exists"
+  | "no-note"
+  | "invalid-note";
+
+export class TreeError extends Error {
+  constructor(
+    readonly code: TreeErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "TreeError";
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "@morphea/shell",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Janela do MORPHÈA: layout, abas, painéis, paleta de comandos, temas.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@morphea/core": "workspace:*",
+    "@morphea/plugin-api": "workspace:*"
+  }
+}

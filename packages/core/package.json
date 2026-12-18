@@ -1,0 +1,15 @@
+{
+  "name": "@morphea/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Núcleo do MORPHÈA: modelo de domínio sem dependências de interface ou armazenamento.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  }
+}

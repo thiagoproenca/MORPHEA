@@ -1,0 +1,17 @@
+{
+  "name": "@morphea/store-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Armazenamento de Spaces no navegador: pasta local (File System Access) ou armazenamento do navegador.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@morphea/core": "workspace:*"
+  }
+}

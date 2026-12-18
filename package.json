@@ -1,0 +1,22 @@
+{
+  "name": "morphea",
+  "private": true,
+  "description": "MORPHÈA — workbench de conhecimento local-first",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "lint:boundaries": "depcruise packages --config .dependency-cruiser.cjs",
+    "check": "pnpm typecheck && pnpm lint:boundaries && pnpm test"
+  },
+  "devDependencies": {
+    "dependency-cruiser": "^18.0.0",
+    "typescript": "^7.0.0",
+    "vitest": "^5.0.0"
+  }
+}
