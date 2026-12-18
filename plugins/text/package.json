@@ -1,0 +1,21 @@
+{
+  "name": "@morphea/plugin-text",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tipo de documento \"Texto\": texto simples sobre Y.Text. Primeiro tipo do MORPHÈA, escrito só com a API pública.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@morphea/plugin-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@morphea/core": "workspace:*"
+  }
+}
