@@ -15,8 +15,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      # Depois do primeiro commit com pnpm-lock.yaml, troque por: pnpm install --frozen-lockfile
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint:boundaries
       - run: pnpm test
