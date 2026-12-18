@@ -11,7 +11,7 @@
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "lint:boundaries": "depcruise packages --config .dependency-cruiser.cjs",
+    "lint:boundaries": "depcruise packages plugins --config .dependency-cruiser.cjs",
     "check": "pnpm typecheck && pnpm lint:boundaries && pnpm test"
   },
   "devDependencies": {

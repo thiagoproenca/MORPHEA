@@ -6,6 +6,7 @@
  *   core        -> não depende de nenhum outro pacote do MORPHÈA
  *   plugin-api  -> só depende do core
  *   mod-*       -> só depende da plugin-api (módulos são plugins internos)
+ *   plugins/*   -> plugins de exemplo e da casa; só dependem da plugin-api
  *   store-*     -> só depende do core
  *   store-yjs   -> o formato do Space; único pacote do núcleo de dados que importa yjs
  *   shell       -> nunca importa módulos nem adaptadores de armazenamento
@@ -37,9 +38,9 @@ module.exports = {
     {
       name: "yjs-so-no-formato",
       comment:
-        "O Yjs é o formato do Space e fica em store-yjs (ADR-018). Core, API de plugins, shell e adaptadores de bytes não o conhecem.",
+        "O Yjs é o formato do Space (ADR-018). Só store-yjs e a API de plugins o importam; plugins e módulos usam o Y exportado pela API (ADR-020), para haver uma só cópia.",
       severity: "error",
-      from: { path: "^packages/(core|plugin-api|shell|store-web|store-fs)/" },
+      from: { path: "^(packages/(core|shell|store-web|store-fs|mod-[^/]+)|plugins)/" },
       to: { path: ["^yjs$", "node_modules/yjs/"] },
     },
     {
@@ -55,6 +56,13 @@ module.exports = {
       severity: "error",
       from: { path: "^packages/(mod-[^/]+)/" },
       to: { path: "^packages/", pathNot: "^packages/($1|plugin-api)/" },
+    },
+    {
+      name: "plugins-so-pela-api",
+      comment: "Plugins usam só a API pública, como os da comunidade. O core só entra nos testes.",
+      severity: "error",
+      from: { path: "^plugins/[^/]+/src/" },
+      to: { path: "^packages/", pathNot: "^packages/plugin-api/" },
     },
     {
       name: "armazenamento-so-core",

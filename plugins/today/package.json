@@ -1,0 +1,21 @@
+{
+  "name": "@morphea/plugin-today",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plugin de exemplo: comando \"Inserir data de hoje\". Usa só a API pública, como um plugin da comunidade.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@morphea/plugin-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@morphea/core": "workspace:*"
+  }
+}
