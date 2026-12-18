@@ -1,0 +1,32 @@
+{
+  "name": "@morphea/app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "O app MORPHÈA sem a plataforma: inicialização, escolha de Space e Workbench. A web e o desktop entregam só o armazenamento e as janelas do sistema.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@morphea/core": "workspace:*",
+    "@morphea/plugin-api": "workspace:*",
+    "@morphea/plugin-text": "workspace:*",
+    "@morphea/plugin-today": "workspace:*",
+    "@morphea/shell": "workspace:*",
+    "@morphea/store-yjs": "workspace:*",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
+}

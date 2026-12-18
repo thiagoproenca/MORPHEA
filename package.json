@@ -14,7 +14,8 @@
     "lint:boundaries": "depcruise packages plugins apps --config .dependency-cruiser.cjs",
     "check": "pnpm typecheck && pnpm lint:boundaries && pnpm test && pnpm build",
     "dev": "pnpm --filter @morphea/web dev",
-    "build": "pnpm --filter @morphea/web build"
+    "build": "pnpm --filter \"./apps/*\" build",
+    "dev:desktop": "pnpm --filter @morphea/desktop tauri dev"
   },
   "devDependencies": {
     "dependency-cruiser": "^18.0.0",

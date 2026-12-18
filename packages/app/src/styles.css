@@ -1,0 +1,12 @@
+/*
+ * Estilos comuns aos apps. Cada app importa o Tailwind e depois este arquivo:
+ *   @import "tailwindcss";
+ *   @import "@morphea/app/styles.css";
+ */
+@import "@morphea/shell/theme.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* O Tailwind procura classes no shell e no app. */
+@source "../../shell/src";
+@source "./";

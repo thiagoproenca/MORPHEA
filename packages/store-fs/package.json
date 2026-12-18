@@ -9,9 +9,15 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@morphea/core": "workspace:*"
+    "@morphea/core": "workspace:*",
+    "@tauri-apps/plugin-fs": "2.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "vitest": "5.1.2"
   }
 }
