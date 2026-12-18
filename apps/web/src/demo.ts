@@ -14,7 +14,7 @@ export function seedDemo(tree: SpaceTree, host: PluginHost): Map<string, string>
   const bdNote = tree.attachNote(bd.id, { docType });
   content.set(
     bdNote.id,
-    "Banco de Dados — 2026/2\n\nEsta é a nota associada do projeto: clicar em “Banco de Dados” na árvore abre esta página.\n\nProvas\n- P1 (modelagem): 18/09\n- P2 (SQL): 06/11\n\nTrabalho final: entrega em 27/11.",
+    "Banco de Dados — 2026/2\n\nEsta é a nota associada do projeto. O botão » no fim da linha de “Banco de Dados” abre esta página; numa pasta ou projeto sem nota, o botão + cria uma.\n\nProvas\n- P1 (modelagem): 18/09\n- P2 (SQL): 06/11\n\nTrabalho final: entrega em 27/11.",
   );
   const provas = tree.createStructure({ kind: "folder", name: "Provas", parentId: bd.id });
   doc("P1 — modelagem", provas.id);

@@ -17,7 +17,10 @@ export function Welcome(): ReactElement | null {
   const { settings, appearance } = useServices();
   useSetting("appearance.theme");
   const [choice, setChoice] = useState<ThemeSetting>("system");
-  const open = needsThemeChoice(settings);
+  // Escolher "Seguir o sistema" grava o mesmo valor do padrão: nada muda em vigor
+  // e o aviso de configuração não chega. Por isso a tela fecha pelo próprio clique.
+  const [done, setDone] = useState(false);
+  const open = !done && needsThemeChoice(settings);
 
   useEffect(() => {
     if (!open) return;
@@ -29,6 +32,7 @@ export function Welcome(): ReactElement | null {
   const confirm = () => {
     appearance.preview(null);
     settings.set("appearance.theme", choice, "user");
+    setDone(true);
   };
 
   return (

@@ -168,6 +168,7 @@ export default definePlugin({
 
 - **Task Bar:** recolher o painel, busca que abre a paleta e Extra Tools (painel direito, configurações).
 - **Painel lateral:** vistas registradas. O Explorador, com árvore, ações, menu de contexto, renomear no lugar, excluir com confirmação, arrastar e soltar, teclado no estilo VS Code e seletor de Space no rodapé.
+- **Nota associada (ADR-017):** botão no fim da linha de cada pasta, projeto e do Space (no rodapé). `»` abre a nota e fica sempre à vista; `+` cria uma e aparece ao passar o mouse ou com a linha selecionada. `Alt+Enter` faz o mesmo pelo teclado. Clicar no nome só abre ou fecha a pasta.
 - **Área de editores (dockview):** abas, divisão, aba provisória em itálico (clique simples) e aba vazia com atalhos.
 - **Information Bar:** Space ativo com a cor dele, estado de salvamento e tipo do documento.
 - **Paleta:** `Ctrl+P` abre documentos e `Ctrl+Shift+P` executa comandos, com busca aproximada.
