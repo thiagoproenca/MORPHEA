@@ -1,0 +1,157 @@
+import type { Unsubscribe } from "@morphea/core";
+import type { CommandDefinition } from "@morphea/plugin-api";
+import type { DocumentPanelParams } from "../editors/EditorArea";
+import type { WorkbenchServices } from "./services";
+
+/**
+ * Comandos do próprio shell. Tudo o que o mouse faz tem comando (Princípios:
+ * teclado primeiro), com os atalhos da especificação (Interface > Atalhos).
+ */
+export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscribe {
+  const { ui, host, settings, session } = services;
+  const hasEditor = () => (services.dock.api?.panels.length ?? 0) > 0;
+  const commands: CommandDefinition[] = [
+    {
+      id: "workbench.quickOpen",
+      title: "Abrir documento rápido",
+      category: "Geral",
+      icon: "search",
+      keybinding: "Mod+P",
+      run: () => ui.update({ palette: { mode: "files", query: "" } }),
+    },
+    {
+      id: "workbench.commandPalette",
+      title: "Paleta de comandos",
+      category: "Geral",
+      icon: "command",
+      keybinding: "Mod+Shift+P",
+      run: () => ui.update({ palette: { mode: "commands", query: "" } }),
+    },
+    {
+      id: "workbench.toggleSidebar",
+      title: "Mostrar ou ocultar o painel de Projetos",
+      category: "Exibir",
+      icon: "panel-left",
+      keybinding: "Mod+B",
+      run: () => ui.update((s) => ({ sidebarVisible: !s.sidebarVisible })),
+    },
+    {
+      id: "workbench.toggleRightPanel",
+      title: "Mostrar ou ocultar o painel direito",
+      category: "Exibir",
+      icon: "panel-right",
+      keybinding: "Mod+Alt+B",
+      run: () => ui.update((s) => ({ rightVisible: !s.rightVisible })),
+    },
+    {
+      id: "workbench.focusMode",
+      title: "Modo foco",
+      category: "Exibir",
+      icon: "maximize-2",
+      keybinding: "Mod+Shift+F",
+      run: () => ui.update((s) => ({ focusMode: !s.focusMode })),
+    },
+    {
+      id: "workbench.splitEditor",
+      title: "Dividir editor",
+      category: "Editor",
+      icon: "columns-2",
+      keybinding: "Mod+\\",
+      isEnabled: hasEditor,
+      run: () => {
+        const docId = (services.dock.api?.activePanel?.params as DocumentPanelParams | undefined)?.docId;
+        if (docId) services.openDocument(docId, { split: true });
+      },
+    },
+    {
+      id: "workbench.closeTab",
+      title: "Fechar aba",
+      category: "Editor",
+      icon: "x",
+      keybinding: "Mod+W",
+      isEnabled: hasEditor,
+      run: () => services.dock.api?.activePanel?.api.close(),
+    },
+    {
+      id: "workbench.closeAllTabs",
+      title: "Fechar todas as abas",
+      category: "Editor",
+      icon: "x",
+      isEnabled: hasEditor,
+      run: () => services.dock.api?.closeAllGroups(),
+    },
+    {
+      id: "explorer.newDocument",
+      title: "Novo documento",
+      category: "Explorador",
+      icon: "file-plus",
+      keybinding: "Mod+N",
+      isEnabled: () => host.documentTypes.all().length > 0,
+      run: () => {
+        const type = host.documentTypes.get("note") ?? host.documentTypes.all()[0];
+        if (!type) return;
+        const node = session.tree.createDocument({ name: "Sem título", docType: type.id });
+        services.openDocument(node.id);
+      },
+    },
+    {
+      id: "explorer.newFolder",
+      title: "Nova pasta",
+      category: "Explorador",
+      icon: "folder-plus",
+      run: () => {
+        session.tree.createStructure({ kind: "folder", name: "Nova pasta" });
+        ui.update({ sidebarVisible: true });
+      },
+    },
+    {
+      id: "explorer.newProject",
+      title: "Novo projeto",
+      category: "Explorador",
+      icon: "package-plus",
+      run: () => {
+        session.tree.createStructure({ kind: "project", name: "Novo projeto" });
+        ui.update({ sidebarVisible: true });
+      },
+    },
+    {
+      id: "workbench.switchSpace",
+      title: "Trocar de Space",
+      category: "Space",
+      icon: "chevrons-up-down",
+      run: () => services.switchSpace(),
+    },
+    ...(["light", "dark", "system"] as const).map(
+      (theme): CommandDefinition => ({
+        id: `appearance.theme.${theme}`,
+        title: `Tema ${theme === "light" ? "claro" : theme === "dark" ? "escuro" : "do sistema"}`,
+        category: "Preferências",
+        icon: theme === "light" ? "sun" : theme === "dark" ? "moon" : "monitor",
+        run: () => settings.set("appearance.theme", theme, "user"),
+      }),
+    ),
+    ...(["compact", "normal", "comfortable"] as const).map(
+      (density): CommandDefinition => ({
+        id: `appearance.density.${density}`,
+        title: `Densidade ${density === "compact" ? "compacta" : density === "normal" ? "normal" : "confortável"}`,
+        category: "Preferências",
+        icon: "rows-3",
+        run: () => settings.set("appearance.density", density, "user"),
+      }),
+    ),
+    {
+      id: "workbench.reopenPreview",
+      title: "Fixar aba provisória",
+      category: "Editor",
+      icon: "pin",
+      isEnabled: () => (services.dock.api?.activePanel?.params as DocumentPanelParams | undefined)?.preview === true,
+      run: () => {
+        const panel = services.dock.api?.activePanel;
+        const params = panel?.params as DocumentPanelParams | undefined;
+        if (panel && params) panel.api.updateParameters({ docId: params.docId, preview: false });
+      },
+    },
+  ];
+  const stops = commands.map((c) => host.commands.register(c));
+  return () => stops.forEach((s) => s());
+}

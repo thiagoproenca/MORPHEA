@@ -64,12 +64,15 @@ describe("SpaceFolderRegistry", () => {
     const a = await openBrowserStorageFolder(`A${Date.now()}`);
     const b = await openBrowserStorageFolder(`B${Date.now()}`);
     const registry = new SpaceFolderRegistry(dbName);
-    await registry.remember("space-a", a, 100);
-    await registry.remember("space-b", b, 200);
+    await registry.remember("space-a", a, { now: 100 });
+    await registry.remember("space-b", b, { now: 200, name: "Faculdade", kind: "browser" });
     registry.close();
 
     const reopened = new SpaceFolderRegistry(dbName);
-    expect((await reopened.list()).map((f) => f.key)).toEqual(["space-b", "space-a"]);
+    expect((await reopened.list()).map((f) => [f.key, f.name, f.kind])).toEqual([
+      ["space-b", "Faculdade", "browser"],
+      ["space-a", a.name, "disk"],
+    ]);
     const found = await reopened.get("space-a");
     expect(found?.name).toBe(a.name);
     expect(await found?.handle.isSameEntry(a)).toBe(true);

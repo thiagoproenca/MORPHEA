@@ -43,6 +43,7 @@ export const TOKENS = {
   warning: color("Aviso"),
   success: color("Sucesso"),
   "shadow-floating": color("Sombra dos elementos flutuantes"),
+  scrim: color("Véu atrás de diálogos"),
   space: fixed("Cor do Space ativo; definida pelo app em tempo de execução"),
   // Tipografia
   "font-ui": fixed("Fonte da interface"),
@@ -103,6 +104,7 @@ export const BUILT_IN_COLORS: Record<ColorScheme, Readonly<Record<Exclude<Themab
     warning: "#e3a33b",
     success: "#4cbb72",
     "shadow-floating": "0 8px 24px rgb(0 0 0 / 0.45)",
+    scrim: "rgb(0 0 0 / 0.5)",
     "line-height-text": "1.6",
     "radius-floating": "10px",
     "radius-control": "6px",
@@ -123,6 +125,7 @@ export const BUILT_IN_COLORS: Record<ColorScheme, Readonly<Record<Exclude<Themab
     warning: "#9a5d00",
     success: "#1d7f46",
     "shadow-floating": "0 8px 24px rgb(0 0 0 / 0.14)",
+    scrim: "rgb(0 0 0 / 0.25)",
     "line-height-text": "1.6",
     "radius-floating": "10px",
     "radius-control": "6px",

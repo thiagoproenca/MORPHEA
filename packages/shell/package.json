@@ -2,17 +2,28 @@
   "name": "@morphea/shell",
   "version": "0.0.0",
   "private": true,
-  "description": "Janela do MORPHÈA: layout, abas, painéis, paleta de comandos, temas.",
+  "description": "Janela do MORPHÈA: layout, abas, painéis, paleta de comandos, temas. Recebe o Space e os plugins; não conhece armazenamento nem módulos.",
   "license": "MIT",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./theme.css": "./src/theme.css"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@morphea/core": "workspace:*",
-    "@morphea/plugin-api": "workspace:*"
+    "@morphea/plugin-api": "workspace:*",
+    "dockview-react": "8.11.1",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "vitest": "5.1.2"
   }
 }

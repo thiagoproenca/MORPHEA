@@ -1,0 +1,101 @@
+/** Estado da interface que não é do Space nem das configurações. */
+export interface UiState {
+  sidebarVisible: boolean;
+  sidebarWidth: number;
+  rightVisible: boolean;
+  focusMode: boolean;
+  /** Vista ativa no painel lateral esquerdo. */
+  leftView: string;
+  /** Paleta aberta: arquivos (Ctrl+P) ou comandos (Ctrl+Shift+P). */
+  palette: null | { mode: "files" | "commands"; query: string };
+  toasts: Toast[];
+  confirm: null | ConfirmRequest;
+  /** Pastas e projetos abertos no explorador. */
+  expanded: ReadonlySet<string>;
+}
+
+export interface Toast {
+  readonly id: number;
+  readonly message: string;
+  readonly kind: "info" | "error";
+}
+
+export interface ConfirmRequest {
+  readonly title: string;
+  readonly message: string;
+  readonly confirmLabel: string;
+  readonly danger?: boolean;
+  resolve(ok: boolean): void;
+}
+
+export const SIDEBAR_MIN = 180;
+export const SIDEBAR_MAX = 560;
+
+export function initialUiState(): UiState {
+  const narrow = typeof window !== "undefined" && window.innerWidth < 900;
+  return {
+    sidebarVisible: !narrow,
+    sidebarWidth: 260,
+    rightVisible: false,
+    focusMode: false,
+    leftView: "workbench.explorer",
+    palette: null,
+    toasts: [],
+    confirm: null,
+    expanded: new Set(),
+  };
+}
+
+/** Armazém mínimo com assinatura, para `useSyncExternalStore`. */
+export class UiStore {
+  private state: UiState;
+  private readonly listeners = new Set<() => void>();
+  private toastId = 0;
+
+  constructor(initial: UiState = initialUiState()) {
+    this.state = initial;
+  }
+
+  get = (): UiState => this.state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  update(patch: Partial<UiState> | ((s: UiState) => Partial<UiState>)): void {
+    const next = typeof patch === "function" ? patch(this.state) : patch;
+    this.state = { ...this.state, ...next };
+    for (const l of [...this.listeners]) l();
+  }
+
+  toast(message: string, kind: Toast["kind"] = "info"): void {
+    const toast = { id: ++this.toastId, message, kind };
+    this.update((s) => ({ toasts: [...s.toasts, toast].slice(-4) }));
+    setTimeout(() => this.update((s) => ({ toasts: s.toasts.filter((t) => t.id !== toast.id) })), kind === "error" ? 8000 : 4000);
+  }
+
+  confirm(request: Omit<ConfirmRequest, "resolve">): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.update({
+        confirm: {
+          ...request,
+          resolve: (ok) => {
+            this.update({ confirm: null });
+            resolve(ok);
+          },
+        },
+      });
+    });
+  }
+
+  toggleExpanded(id: string, open?: boolean): void {
+    this.update((s) => {
+      const expanded = new Set(s.expanded);
+      const willOpen = open ?? !expanded.has(id);
+      if (willOpen) expanded.add(id);
+      else expanded.delete(id);
+      return { expanded };
+    });
+  }
+}

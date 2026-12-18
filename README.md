@@ -15,10 +15,10 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 | 3 | Armazenamento: `SpaceStore`, formato Yjs, memória, salvamento automático | Feito |
 | 3b | Adaptador do navegador (`store-web`): pasta do disco e armazenamento do navegador | Feito |
 | 4 | Configurações em camadas, tokens, temas, escolha de tema no primeiro uso | Feito (a tela de boas-vindas entra no passo 6) |
-| 5 | API de plugins (registros) e plugin de exemplo | Próximo |
-| 6 | Shell: dockview, Task Bar, painel lateral, Information Bar, paleta | — |
-| 7 | Tipo de documento provisório "texto simples" | — |
-| 8 | App desktop com Tauri e adaptador `store-fs` | — |
+| 5 | API de plugins (registros) e plugin de exemplo | Feito |
+| 6 | Shell: dockview, Task Bar, painel lateral, Information Bar, paleta | Feito |
+| 7 | Tipo de documento provisório "texto simples" | Feito |
+| 8 | App desktop com Tauri e adaptador `store-fs` | Próximo |
 | 9 | Testes do portão com Playwright | — |
 
 ## Como rodar
@@ -27,8 +27,11 @@ Requisitos: Node 22 ou mais novo e pnpm 10.
 
 ```sh
 pnpm install
-pnpm check      # typecheck + regras de fronteira + testes
+pnpm dev        # versão web em http://localhost:5173
+pnpm check      # typecheck + regras de fronteira + testes + build
 ```
+
+Na versão web, "Abrir pasta como Space" funciona no Chrome e no Edge. Em qualquer navegador dá para criar um Space guardado no próprio navegador ou abrir a demonstração em memória.
 
 Comandos separados: `pnpm typecheck`, `pnpm lint:boundaries`, `pnpm test`.
 
@@ -46,7 +49,11 @@ packages/
   store-yjs/    formato do Space em Yjs e salvamento automático (único pacote com yjs)
   store-web/    bytes do Space no navegador
   store-fs/     bytes do Space no desktop
-apps/           (a partir do passo 6) web e desktop
+plugins/
+  text/         tipo de documento "Texto" (texto simples sobre Y.Text)
+  today/        plugin de exemplo: "Inserir data de hoje"
+apps/
+  web/          versão web (Vite + React): escolhe o Space e monta o shell
 ```
 
 ## Regras de arquitetura
@@ -60,6 +67,7 @@ As regras abaixo são verificadas por `pnpm lint:boundaries` (dependency-cruiser
 - Adaptadores de armazenamento (`store-*`) só conhecem o `core`.
 - Só o `store-yjs` importa `yjs`; `core`, `plugin-api`, `shell`, `store-web` e `store-fs` não o conhecem.
 - O `shell` nunca importa módulos nem armazenamento: recebe tudo pelos registros.
+- Plugins (`plugins/*`) só usam a `plugin-api`.
 - Sem dependências circulares.
 
 ## Árvore do Space
@@ -130,6 +138,42 @@ await requestPersistentStorage();                    // evita que o navegador ap
 - Configurações: tema (sistema, claro, escuro), cor de destaque, densidade, tamanhos e fontes, por usuário ou por Space.
 - `needsThemeChoice` controla a tela de boas-vindas: até a escolha, o app segue o sistema.
 - Temas da comunidade (`theme.json` + CSS) e snippets (`.morphea/snippets/*.css`) só sobrepõem tokens e CSS. Tudo o que busca algo na rede (`url()` externo, `@import`, `image-set()`) é recusado: CSS sem código ainda consegue vazar o que se digita para um servidor de fora.
+
+## Plugins
+
+A API pública fica em `@morphea/plugin-api` (versão `0.1.0`). Nota, Canvas e Grafo vão usar a mesma API.
+
+```ts
+import { definePlugin } from "@morphea/plugin-api";
+
+export default definePlugin({
+  manifest: { id: "today", name: "Data de hoje", version: "0.1.0", minApiVersion: "0.1.0" },
+  activate(ctx) {
+    ctx.registerSetting({ id: "today.format", title: "Formato", schema: { type: "enum", default: "iso", options: ["iso", "br"] } });
+    ctx.registerCommand({ id: "today.insert", title: "Inserir data de hoje", keybinding: "Mod+Shift+D", run: (ws) => … });
+  },
+});
+```
+
+- **Pontos de registro:** comandos (com atalho editável), vistas (`left`, `right`, `bottom` ou `editor`), tipos de documento (editor, ferramentas, propriedades, exportador, indexador) e configurações.
+- **Interface por montagem:** vistas e editores recebem um elemento HTML e se montam nele. A API não depende de React.
+- **Prefixo obrigatório:** tudo o que um plugin registra começa com o id dele. As ferramentas de um tipo de documento viram comandos (`canvas.tool.rectangle`).
+- **Ativação:** os plugins do MORPHÈA rodam sempre. Os da comunidade rodam só com o modo restrito desligado e ativos no Space (`plugins.enabled`).
+- **Isolamento:** um plugin que falha não deixa nada registrado e não afeta os outros. Um erro num comando vira aviso.
+- **Yjs:** o conteúdo de um documento é um `Y.Doc`, e plugins importam `Y` da própria API, para que exista uma só cópia da biblioteca (ADR-020).
+
+## Shell
+
+`@morphea/shell` desenha a janela e recebe tudo de fora: o Space aberto (`SpaceSession`), os plugins (`PluginHost`) e as configurações. Ele não conhece armazenamento nem módulos.
+
+- **Task Bar:** recolher o painel, busca que abre a paleta e Extra Tools (painel direito, configurações).
+- **Painel lateral:** vistas registradas. O Explorador, com árvore, ações, menu de contexto, renomear no lugar, excluir com confirmação, arrastar e soltar, teclado no estilo VS Code e seletor de Space no rodapé.
+- **Área de editores (dockview):** abas, divisão, aba provisória em itálico (clique simples) e aba vazia com atalhos.
+- **Information Bar:** Space ativo com a cor dele, estado de salvamento e tipo do documento.
+- **Paleta:** `Ctrl+P` abre documentos e `Ctrl+Shift+P` executa comandos, com busca aproximada.
+- **Boas-vindas:** escolha do tema no primeiro uso, com prévia ao vivo.
+- **Layout salvo por Space** em `.morphea/workspace.json`.
+- **Na web:** fechar aba é `Alt+W` e novo documento é `Alt+N`, porque o navegador reserva `Ctrl+W` e `Ctrl+N`.
 
 ## Licença
 

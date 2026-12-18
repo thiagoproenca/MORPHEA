@@ -36,6 +36,19 @@ describe("openSpace: abrir e criar", () => {
     expect(reopened.id).toBe("SPACE1");
   });
 
+  it("guarda nome e cor do Space", async () => {
+    const store = new MemorySpaceStore();
+    const space = await openSpace(store, { create: true });
+    expect(space.name).toBeNull();
+    space.setIdentity({ name: "  Faculdade ", color: "#2f9e6b" });
+    expect(() => space.setIdentity({ color: "verde" })).toThrow(SpaceError);
+    await space.close();
+    const reopened = await openSpace(store);
+    expect([reopened.name, reopened.color]).toEqual(["Faculdade", "#2f9e6b"]);
+    reopened.setIdentity({ color: null });
+    expect(reopened.color).toBeNull();
+  });
+
   it("reabre a árvore como ficou", async () => {
     const store = new MemorySpaceStore();
     const space = await openSpace(store, { create: true, ...ids("S", "p1", "d1") });

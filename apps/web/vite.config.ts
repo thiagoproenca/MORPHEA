@@ -1,0 +1,35 @@
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig, type Plugin } from "vite";
+
+/**
+ * Política de segurança de conteúdo (CSP) só no build: o modo de
+ * desenvolvimento do Vite injeta scripts inline. Bloqueia qualquer busca na
+ * rede que não seja do próprio app, reforçando a regra dos temas e snippets.
+ */
+function contentSecurityPolicy(): Plugin {
+  const policy = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+  return {
+    name: "morphea-csp",
+    apply: "build",
+    transformIndexHtml: (html) =>
+      html.replace("<head>", `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`),
+  };
+}
+
+export default defineConfig({
+  // Caminhos relativos: o mesmo build roda em qualquer pasta ou endereço.
+  base: "./",
+  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
+  build: { target: "es2022", sourcemap: true },
+});

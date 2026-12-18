@@ -11,8 +11,10 @@ export interface RememberedFolder {
   /** spaceId do Space aberto nessa pasta. */
   readonly key: string;
   readonly handle: FileSystemDirectoryHandle;
-  /** Nome da pasta, para a lista de Spaces recentes. */
+  /** Nome do Space, para a lista de Spaces recentes. */
   readonly name: string;
+  /** Pasta do disco ou armazenamento do navegador. */
+  readonly kind: "disk" | "browser";
   readonly lastOpenedAt: number;
 }
 
@@ -25,8 +27,18 @@ export class SpaceFolderRegistry {
 
   constructor(private readonly dbName = DB_NAME) {}
 
-  async remember(key: string, handle: FileSystemDirectoryHandle, now = Date.now()): Promise<void> {
-    const entry: RememberedFolder = { key, handle, name: handle.name, lastOpenedAt: now };
+  async remember(
+    key: string,
+    handle: FileSystemDirectoryHandle,
+    options: { name?: string; kind?: RememberedFolder["kind"]; now?: number } = {},
+  ): Promise<void> {
+    const entry: RememberedFolder = {
+      key,
+      handle,
+      name: options.name ?? handle.name,
+      kind: options.kind ?? "disk",
+      lastOpenedAt: options.now ?? Date.now(),
+    };
     await this.request("readwrite", (store) => store.put(entry));
   }
 
