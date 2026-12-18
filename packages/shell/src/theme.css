@@ -1,0 +1,190 @@
+@import "dockview-react/dist/styles/dockview.css";
+/*
+ * Estilos do shell. Todo valor vem dos tokens --mo-* (ADR-014): o Tailwind
+ * só conhece as cores abaixo, então uma classe como bg-red-500 nem existe.
+ * O app importa este arquivo logo depois de `@import "tailwindcss"`.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-frame: var(--mo-bg-frame);
+  --color-panel: var(--mo-bg-panel);
+  --color-editor: var(--mo-bg-editor);
+  --color-elevated: var(--mo-bg-elevated);
+  --color-hover: var(--mo-bg-hover);
+  --color-active: var(--mo-bg-active);
+  --color-line: var(--mo-border);
+  --color-line-strong: var(--mo-border-strong);
+  --color-fg: var(--mo-text);
+  --color-muted: var(--mo-text-muted);
+  --color-faint: var(--mo-text-faint);
+  --color-accent: var(--mo-accent);
+  --color-accent-hover: var(--mo-accent-hover);
+  --color-accent-subtle: var(--mo-accent-subtle);
+  --color-on-accent: var(--mo-text-on-accent);
+  --color-danger: var(--mo-danger);
+  --color-warning: var(--mo-warning);
+  --color-success: var(--mo-success);
+  --color-space: var(--mo-space);
+  --color-scrim: var(--mo-scrim);
+
+  --font-ui: var(--mo-font-ui);
+  --font-text: var(--mo-font-text);
+  --font-mono: var(--mo-font-mono);
+  --text-ui: var(--mo-font-size-ui);
+  --text-small: var(--mo-font-size-small);
+  --text-doc: var(--mo-font-size-text);
+  --text-title: calc(var(--mo-font-size-text) * 1.4);
+
+  --radius-floating: var(--mo-radius-floating);
+  --radius-control: var(--mo-radius-control);
+  --shadow-floating: var(--mo-shadow-floating);
+  --spacing: 4px;
+}
+
+@utility h-bar {
+  height: var(--mo-size-bar);
+}
+@utility h-row {
+  height: var(--mo-size-row);
+}
+@utility duration-fast {
+  transition-duration: var(--mo-duration-fast);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    background: var(--mo-bg-frame);
+    color: var(--mo-text);
+    font-family: var(--mo-font-ui);
+    font-size: var(--mo-font-size-ui);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  ::selection {
+    background: var(--mo-selection);
+  }
+  :focus-visible {
+    outline: 2px solid var(--mo-focus-ring);
+    outline-offset: -2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--mo-border-strong) transparent;
+  }
+  button {
+    cursor: default;
+  }
+}
+
+body.mo-resizing,
+body.mo-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+/* Em telas estreitas o painel lateral vira uma gaveta sobre o documento. */
+.mo-sidebar-scrim {
+  display: none;
+}
+@media (max-width: 899px) {
+  .mo-sidebar {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    z-index: 20;
+    box-shadow: var(--mo-shadow-floating);
+  }
+  .mo-sidebar-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    background: var(--mo-scrim);
+  }
+}
+
+/* Abas e grupos do dockview com os tokens do MORPHÈA: moldura densa, linhas finas. */
+.dockview-theme-morphea {
+  --dv-group-view-background-color: var(--mo-bg-editor);
+  --dv-tabs-and-actions-container-background-color: var(--mo-bg-panel);
+  --dv-tabs-and-actions-container-height: var(--mo-size-tab);
+  --dv-tabs-and-actions-container-font-size: var(--mo-font-size-ui);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--mo-bg-editor);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--mo-bg-panel);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--mo-bg-editor);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--mo-bg-panel);
+  --dv-activegroup-visiblepanel-tab-color: var(--mo-text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--mo-text-muted);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--mo-text-muted);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--mo-text-faint);
+  --dv-tab-divider-color: var(--mo-border);
+  --dv-separator-border: var(--mo-border);
+  --dv-paneview-header-border-color: var(--mo-border);
+  --dv-paneview-active-outline-color: var(--mo-focus-ring);
+  --dv-drag-over-background-color: var(--mo-accent-subtle);
+  --dv-drag-over-border-color: var(--mo-accent);
+  --dv-drag-over-border: 1px solid var(--mo-accent);
+  --dv-edge-dock-indicator-color: var(--mo-accent);
+  --dv-edge-drop-strip-size: 8px;
+  --dv-icon-hover-background-color: var(--mo-bg-hover);
+  --dv-tabs-container-scrollbar-color: var(--mo-border-strong);
+  --dv-scrollbar-background-color: var(--mo-border-strong);
+  --dv-floating-box-shadow: var(--mo-shadow-floating);
+  --dv-floating-border: 1px solid var(--mo-border);
+  --dv-floating-group-border: 1px solid var(--mo-border);
+  --dv-floating-titlebar-height: 22px;
+  --dv-floating-titlebar-background-color: var(--mo-bg-panel);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--mo-border);
+  --dv-floating-group-dragging-opacity: 0.6;
+  --dv-overlay-z-index: 999;
+  --dv-tab-font-size: inherit;
+  --dv-tab-close-icon-size: inherit;
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--mo-accent);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.4s;
+  /* Fixo é reto: abas e grupos sem cantos arredondados. */
+  --dv-border-radius: 0px;
+  --dv-tab-border-radius: 0px;
+  --dv-sash-border-radius: 0px;
+  --dv-dropdown-border-radius: var(--mo-radius-floating);
+  --dv-tab-margin: 0;
+  --dv-spacing-padding: 0px;
+  --dv-transition-duration: var(--mo-duration-fast);
+  --dv-tab-group-color-grey: var(--mo-text-faint);
+  --dv-tab-group-color-blue: var(--mo-accent);
+  --dv-tab-group-color-red: var(--mo-danger);
+  --dv-tab-group-color-yellow: var(--mo-warning);
+  --dv-tab-group-color-green: var(--mo-success);
+  --dv-tab-group-color-pink: var(--mo-accent);
+  --dv-tab-group-color-purple: var(--mo-accent);
+  --dv-tab-group-color-cyan: var(--mo-accent);
+  --dv-tab-group-color-orange: var(--mo-warning);
+  --dv-tab-group-chip-padding: 4px 8px;
+  --dv-tab-group-chip-border-radius: var(--mo-radius-control);
+  --dv-tab-group-chip-font-size: var(--mo-font-size-small);
+  --dv-tab-group-line-height: 2px;
+  --dv-tab-group-line-opacity: 0.6;
+}
+.dockview-theme-morphea .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--mo-border);
+}
+.dockview-theme-morphea .dv-tab {
+  border-right: 1px solid var(--mo-border);
+  padding: 0;
+}
+/* Linha de destaque na aba ativa do grupo ativo, como no VS Code. */
+.dockview-theme-morphea .dv-groupview.dv-active-group .dv-tab.dv-active-tab {
+  box-shadow: inset 0 2px 0 var(--mo-accent);
+}
+.dockview-theme-morphea .dv-tab.dv-active-tab .mo-tab-close {
+  opacity: 1;
+}

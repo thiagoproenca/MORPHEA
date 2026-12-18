@@ -61,13 +61,13 @@ describe("computeTokens", () => {
     expect(t["font-size-ui"]).toBe("14px");
     expect(t["font-size-small"]).toBe("12px");
     expect(t["font-size-text"]).toBe("18px");
-    expect(t["font-ui"]).toBe('"Inter", system-ui, sans-serif');
+    expect(t["font-ui"]).toBe('"Inter Variable", "Inter", system-ui, sans-serif');
   });
 
   it("nome de fonte fora do padrão não entra no CSS", () => {
     const t = computeTokens({ ...base("dark"), fonts: { ui: 'x"; } body { display:none', text: "Inter", mono: "Fira Code" } });
     expect(t["font-ui"]).toBe("system-ui, sans-serif");
-    expect(t["font-mono"]).toBe('"Fira Code", ui-monospace, monospace');
+    expect(t["font-mono"]).toBe('"Fira Code Variable", "Fira Code", ui-monospace, monospace');
   });
 
   it("tema sobrepõe só os tokens que define, no modo certo", () => {

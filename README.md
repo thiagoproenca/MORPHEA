@@ -16,8 +16,8 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 | 3b | Adaptador do navegador (`store-web`): pasta do disco e armazenamento do navegador | Feito |
 | 4 | Configurações em camadas, tokens, temas, escolha de tema no primeiro uso | Feito (a tela de boas-vindas entra no passo 6) |
 | 5 | API de plugins (registros) e plugin de exemplo | Feito |
-| 6 | Shell: dockview, Task Bar, painel lateral, Information Bar, paleta | Próximo |
-| 7 | Tipo de documento provisório "texto simples" | — |
+| 6 | Shell: dockview, Task Bar, painel lateral, Information Bar, paleta | Feito |
+| 7 | Tipo de documento provisório "texto simples" | Próximo |
 | 8 | App desktop com Tauri e adaptador `store-fs` | — |
 | 9 | Testes do portão com Playwright | — |
 
@@ -27,8 +27,11 @@ Requisitos: Node 22 ou mais novo e pnpm 10.
 
 ```sh
 pnpm install
-pnpm check      # typecheck + regras de fronteira + testes
+pnpm dev        # versão web em http://localhost:5173
+pnpm check      # typecheck + regras de fronteira + testes + build
 ```
+
+Na versão web, "Abrir pasta como Space" funciona no Chrome e no Edge. Em qualquer navegador dá para criar um Space guardado no próprio navegador ou abrir a demonstração em memória.
 
 Comandos separados: `pnpm typecheck`, `pnpm lint:boundaries`, `pnpm test`.
 
@@ -48,7 +51,8 @@ packages/
   store-fs/     bytes do Space no desktop
 plugins/
   today/        plugin de exemplo: "Inserir data de hoje"
-apps/           (a partir do passo 6) web e desktop
+apps/
+  web/          versão web (Vite + React): escolhe o Space e monta o shell
 ```
 
 ## Regras de arquitetura
@@ -156,6 +160,19 @@ export default definePlugin({
 - **Ativação:** os plugins do MORPHÈA rodam sempre. Os da comunidade rodam só com o modo restrito desligado e ativos no Space (`plugins.enabled`).
 - **Isolamento:** um plugin que falha não deixa nada registrado e não afeta os outros. Um erro num comando vira aviso.
 - **Yjs:** o conteúdo de um documento é um `Y.Doc`, e plugins importam `Y` da própria API, para que exista uma só cópia da biblioteca (ADR-020).
+
+## Shell
+
+`@morphea/shell` desenha a janela e recebe tudo de fora: o Space aberto (`SpaceSession`), os plugins (`PluginHost`) e as configurações. Ele não conhece armazenamento nem módulos.
+
+- **Task Bar:** recolher o painel, busca que abre a paleta e Extra Tools (painel direito, configurações).
+- **Painel lateral:** vistas registradas. O Explorador, com árvore, ações, menu de contexto, renomear no lugar, excluir com confirmação, arrastar e soltar, teclado no estilo VS Code e seletor de Space no rodapé.
+- **Área de editores (dockview):** abas, divisão, aba provisória em itálico (clique simples) e aba vazia com atalhos.
+- **Information Bar:** Space ativo com a cor dele, estado de salvamento e tipo do documento.
+- **Paleta:** `Ctrl+P` abre documentos e `Ctrl+Shift+P` executa comandos, com busca aproximada.
+- **Boas-vindas:** escolha do tema no primeiro uso, com prévia ao vivo.
+- **Layout salvo por Space** em `.morphea/workspace.json`.
+- **Na web:** fechar aba é `Alt+W` e novo documento é `Alt+N`, porque o navegador reserva `Ctrl+W` e `Ctrl+N`.
 
 ## Licença
 

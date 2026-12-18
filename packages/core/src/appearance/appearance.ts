@@ -176,7 +176,8 @@ export function tokensToCss(tokens: TokenValues, selector = ":root"): string {
 
 function fontStack(name: string, fallback: string): string {
   // Nome fora do padrão (JSON editado à mão) cai no padrão do sistema em vez de injetar CSS.
-  return FONT_NAME.test(name) ? `"${name}", ${fallback}` : fallback;
+  // A versão variável empacotada com o app ("Inter Variable") vem antes da instalada no sistema.
+  return FONT_NAME.test(name) ? `"${name} Variable", "${name}", ${fallback}` : fallback;
 }
 
 /** Branco ou quase preto, o que tiver mais contraste sobre a cor. */

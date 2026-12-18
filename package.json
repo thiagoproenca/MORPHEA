@@ -11,8 +11,10 @@
   "scripts": {
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
-    "lint:boundaries": "depcruise packages plugins --config .dependency-cruiser.cjs",
-    "check": "pnpm typecheck && pnpm lint:boundaries && pnpm test"
+    "lint:boundaries": "depcruise packages plugins apps --config .dependency-cruiser.cjs",
+    "check": "pnpm typecheck && pnpm lint:boundaries && pnpm test && pnpm build",
+    "dev": "pnpm --filter @morphea/web dev",
+    "build": "pnpm --filter @morphea/web build"
   },
   "devDependencies": {
     "dependency-cruiser": "^18.0.0",

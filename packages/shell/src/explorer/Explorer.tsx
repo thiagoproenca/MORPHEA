@@ -1,0 +1,469 @@
+import { TreeError, type ContainerKind, type NodeId, type ParentId, type ResolvedTree, type TreeNode } from "@morphea/core";
+import { ChevronRight, ChevronsUpDown, FilePlus, FolderPlus, ListCollapse, PackagePlus } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactElement,
+} from "react";
+import { ContextMenu, type MenuItem } from "../workbench/ContextMenu";
+import { Icon, useServices, useTree, useUi, type WorkbenchServices } from "../workbench/services";
+
+interface Row {
+  readonly node: TreeNode;
+  readonly depth: number;
+}
+
+/** Linhas visíveis, em ordem, conforme as pastas abertas. */
+function visibleRows(tree: ResolvedTree, expanded: ReadonlySet<string>): Row[] {
+  const out: Row[] = [];
+  const visit = (parent: ParentId, depth: number) => {
+    for (const node of tree.childrenOf.get(parent) ?? []) {
+      out.push({ node, depth });
+      if (node.kind !== "document" && expanded.has(node.id)) visit(node.id, depth + 1);
+    }
+  };
+  visit(null, 0);
+  return out;
+}
+
+const DEFAULT_NAMES: Record<ContainerKind, string> = { folder: "Nova pasta", project: "Novo projeto" };
+
+/** Primeiro tipo de documento registrado: o padrão para "Novo documento". */
+function defaultDocType(services: WorkbenchServices): string | undefined {
+  const types = services.host.documentTypes.all();
+  return (types.find((t) => t.id === "note") ?? types[0])?.id;
+}
+
+export function Explorer(): ReactElement {
+  const services = useServices();
+  const { session, ui } = services;
+  const tree = useTree();
+  const expanded = useUi((s) => s.expanded);
+  const rows = useMemo(() => visibleRows(tree, expanded), [tree, expanded]);
+  const [selected, setSelected] = useState<NodeId | null>(null);
+  const [renaming, setRenaming] = useState<NodeId | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const report = (error: unknown) => {
+    ui.toast(error instanceof TreeError ? error.message : "Não foi possível concluir a ação", "error");
+  };
+
+  /** Pasta onde criar itens novos: a selecionada, ou a pasta do item selecionado. */
+  const targetParent = (): ParentId => {
+    if (!selected) return null;
+    const node = tree.nodes.get(selected);
+    if (!node) return null;
+    return node.kind === "document" ? (tree.parentOf.get(node.id) ?? null) : node.id;
+  };
+
+  const create = (kind: ContainerKind | "document", parentId: ParentId = targetParent()) => {
+    try {
+      let node: TreeNode;
+      if (kind === "document") {
+        const docType = defaultDocType(services);
+        if (!docType) {
+          ui.toast("Nenhum tipo de documento instalado", "error");
+          return;
+        }
+        node = session.tree.createDocument({ name: "Sem título", docType, parentId });
+      } else {
+        node = session.tree.createStructure({ kind, name: DEFAULT_NAMES[kind], parentId });
+      }
+      if (parentId) ui.toggleExpanded(parentId, true);
+      setSelected(node.id);
+      setRenaming(node.id);
+    } catch (error) {
+      report(error);
+    }
+  };
+
+  const remove = async (node: TreeNode) => {
+    const ids = session.tree.subtreeIds(node.id);
+    const inside = ids.length - 1;
+    const ok = await ui.confirm({
+      title: `Excluir “${node.name}”?`,
+      message:
+        inside > 0
+          ? `${inside} ${inside === 1 ? "item dentro dele também será excluído" : "itens dentro dele também serão excluídos"}. Isso não pode ser desfeito.`
+          : "Isso não pode ser desfeito.",
+      confirmLabel: "Excluir",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      session.tree.remove(node.id);
+      setSelected(null);
+    } catch (error) {
+      report(error);
+    }
+  };
+
+  const activate = (node: TreeNode, pin: boolean) => {
+    setSelected(node.id);
+    if (node.kind === "document") {
+      services.openDocument(node.id, { preview: !pin });
+      return;
+    }
+    // Estrutura com Nota associada: o clique abre a nota (ADR-017); sem nota, abre ou fecha.
+    const note = tree.noteOf.get(node.id);
+    if (note) {
+      services.openDocument(note, { preview: !pin });
+      ui.toggleExpanded(node.id, true);
+    } else {
+      ui.toggleExpanded(node.id);
+    }
+  };
+
+  const openMenu = (event: MouseEvent, node: TreeNode | null) => {
+    event.preventDefault();
+    if (node) setSelected(node.id);
+    const parent: ParentId = node ? (node.kind === "document" ? (tree.parentOf.get(node.id) ?? null) : node.id) : null;
+    const items: MenuItem[] = [
+      { label: "Novo documento", icon: "file-plus", run: () => create("document", parent) },
+      { label: "Nova pasta", icon: "folder-plus", run: () => create("folder", parent) },
+      { label: "Novo projeto", icon: "package-plus", run: () => create("project", parent) },
+    ];
+    if (node) {
+      items.push({ separator: true });
+      if (node.kind === "document") {
+        items.push({ label: "Abrir ao lado", icon: "columns-2", run: () => services.openDocument(node.id, { split: true }) });
+      } else {
+        const hasNote = tree.noteOf.has(node.id);
+        items.push(
+          hasNote
+            ? { label: "Desassociar nota", icon: "unlink", run: () => tryRun(() => session.tree.detachNote(node.id)) }
+            : {
+                label: "Criar nota associada",
+                icon: "sticky-note",
+                disabled: !defaultDocType(services),
+                run: () =>
+                  tryRun(() => {
+                    const note = session.tree.attachNote(node.id, { docType: defaultDocType(services) });
+                    services.openDocument(note.id);
+                  }),
+              },
+        );
+      }
+      items.push(
+        { label: "Renomear", icon: "pencil", shortcut: "F2", run: () => setRenaming(node.id) },
+        { label: "Excluir", icon: "trash-2", shortcut: "Delete", danger: true, run: () => void remove(node) },
+      );
+    }
+    setMenu({ x: event.clientX, y: event.clientY, items });
+  };
+
+  const tryRun = (fn: () => void) => {
+    try {
+      fn();
+    } catch (error) {
+      report(error);
+    }
+  };
+
+  // Teclado no estilo VS Code.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (renaming) return;
+    const index = rows.findIndex((r) => r.node.id === selected);
+    const row = rows[index];
+    const move = (to: number) => {
+      const next = rows[Math.max(0, Math.min(rows.length - 1, to))];
+      if (next) setSelected(next.node.id);
+    };
+    switch (event.key) {
+      case "ArrowDown":
+        move(index + 1);
+        break;
+      case "ArrowUp":
+        move(index < 0 ? 0 : index - 1);
+        break;
+      case "ArrowRight":
+        if (row && row.node.kind !== "document") {
+          if (!expanded.has(row.node.id)) ui.toggleExpanded(row.node.id, true);
+          else move(index + 1);
+        }
+        break;
+      case "ArrowLeft":
+        if (row) {
+          if (row.node.kind !== "document" && expanded.has(row.node.id)) ui.toggleExpanded(row.node.id, false);
+          else {
+            const parent = tree.parentOf.get(row.node.id);
+            if (parent) setSelected(parent);
+          }
+        }
+        break;
+      case "Enter":
+        if (row) activate(row.node, true);
+        break;
+      case "F2":
+        if (row) setRenaming(row.node.id);
+        break;
+      case "Delete":
+        if (row) void remove(row.node);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
+
+  // Mantém o item selecionado à vista.
+  useEffect(() => {
+    if (!selected) return;
+    listRef.current?.querySelector(`[data-id="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
+  // Arrastar e soltar: sobre pasta ou projeto entra nele; sobre documento fica antes dele.
+  const onDrop = (event: DragEvent, target: TreeNode | null) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDropTarget(null);
+    const id = event.dataTransfer.getData("application/x-morphea-node");
+    if (!id || id === target?.id) return;
+    tryRun(() => {
+      if (!target) session.tree.move(id, null);
+      else if (target.kind === "document") {
+        session.tree.move(id, tree.parentOf.get(target.id) ?? null, { beforeId: target.id });
+      } else {
+        session.tree.move(id, target.id);
+        ui.toggleExpanded(target.id, true);
+      }
+    });
+  };
+
+  const allowDrop = (event: DragEvent, key: string) => {
+    if (!event.dataTransfer.types.includes("application/x-morphea-node")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    if (dropTarget !== key) setDropTarget(key);
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-bar shrink-0 items-center gap-1 px-3">
+        <span className="min-w-0 flex-1 truncate text-small font-semibold uppercase tracking-wide text-muted">Explorador</span>
+        <ToolbarButton label="Novo documento" onClick={() => create("document")}>
+          <FilePlus size={16} strokeWidth={1.75} />
+        </ToolbarButton>
+        <ToolbarButton label="Nova pasta" onClick={() => create("folder")}>
+          <FolderPlus size={16} strokeWidth={1.75} />
+        </ToolbarButton>
+        <ToolbarButton label="Novo projeto" onClick={() => create("project")}>
+          <PackagePlus size={16} strokeWidth={1.75} />
+        </ToolbarButton>
+        <ToolbarButton label="Recolher tudo" onClick={() => ui.update({ expanded: new Set() })}>
+          <ListCollapse size={16} strokeWidth={1.75} />
+        </ToolbarButton>
+      </div>
+      <div
+        ref={listRef}
+        role="tree"
+        aria-label="Projetos, pastas e documentos"
+        tabIndex={0}
+        className={`min-h-0 flex-1 overflow-y-auto pb-6 outline-none ${dropTarget === "root" ? "bg-accent-subtle" : ""}`}
+        onKeyDown={onKeyDown}
+        onContextMenu={(e) => openMenu(e, null)}
+        onDragOver={(e) => allowDrop(e, "root")}
+        onDragLeave={() => setDropTarget(null)}
+        onDrop={(e) => onDrop(e, null)}
+        onFocus={() => {
+          if (!selected && rows[0]) setSelected(rows[0].node.id);
+        }}
+      >
+        {rows.length === 0 ? (
+          <EmptyTree onCreate={create} />
+        ) : (
+          rows.map(({ node, depth }) => (
+            <TreeRow
+              key={node.id}
+              node={node}
+              depth={depth}
+              tree={tree}
+              expanded={expanded.has(node.id)}
+              selected={selected === node.id}
+              renaming={renaming === node.id}
+              dropping={dropTarget === node.id}
+              onActivate={activate}
+              onToggle={() => ui.toggleExpanded(node.id)}
+              onContextMenu={openMenu}
+              onRename={(name) => {
+                setRenaming(null);
+                if (name !== null && name.trim() !== "" && name !== node.name) tryRun(() => session.tree.rename(node.id, name));
+              }}
+              onDragOver={(e) => allowDrop(e, node.id)}
+              onDrop={(e) => onDrop(e, node)}
+            />
+          ))
+        )}
+      </div>
+      <SpaceSwitcher />
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+function TreeRow(props: {
+  node: TreeNode;
+  depth: number;
+  tree: ResolvedTree;
+  expanded: boolean;
+  selected: boolean;
+  renaming: boolean;
+  dropping: boolean;
+  onActivate(node: TreeNode, pin: boolean): void;
+  onToggle(): void;
+  onContextMenu(event: MouseEvent, node: TreeNode): void;
+  onRename(name: string | null): void;
+  onDragOver(event: DragEvent): void;
+  onDrop(event: DragEvent): void;
+}): ReactElement {
+  const { node, depth, tree, expanded } = props;
+  const { host } = useServices();
+  const isContainer = node.kind !== "document";
+  const hasNote = isContainer && tree.noteOf.has(node.id);
+  const icon =
+    node.kind === "project"
+      ? "box"
+      : node.kind === "folder"
+        ? expanded
+          ? "folder-open"
+          : "folder"
+        : (host.documentTypes.get(node.docType ?? "")?.icon ?? "file");
+  return (
+    <div
+      role="treeitem"
+      aria-selected={props.selected}
+      aria-expanded={isContainer ? expanded : undefined}
+      aria-level={depth + 1}
+      data-id={node.id}
+      draggable={!props.renaming}
+      onDragStart={(e) => {
+        e.dataTransfer.setData("application/x-morphea-node", node.id);
+        e.dataTransfer.effectAllowed = "move";
+      }}
+      onDragOver={props.onDragOver}
+      onDrop={props.onDrop}
+      onClick={() => props.onActivate(node, false)}
+      onDoubleClick={() => props.onActivate(node, true)}
+      onContextMenu={(e) => {
+        e.stopPropagation();
+        props.onContextMenu(e, node);
+      }}
+      className={[
+        "group flex h-row cursor-default select-none items-center gap-1.5 pr-2",
+        props.selected ? "bg-active text-fg" : "text-fg hover:bg-hover",
+        props.dropping ? "outline outline-1 -outline-offset-1 outline-accent" : "",
+      ].join(" ")}
+      style={{ paddingLeft: 8 + depth * 14 }}
+    >
+      <span
+        className={`flex w-4 shrink-0 justify-center text-faint ${isContainer ? "" : "invisible"}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          props.onToggle();
+        }}
+      >
+        <ChevronRight size={14} strokeWidth={2} className={`transition-transform duration-fast ${expanded ? "rotate-90" : ""}`} />
+      </span>
+      <Icon
+        name={icon}
+        className={node.kind === "project" ? "shrink-0 text-accent" : "shrink-0 text-muted"}
+      />
+      {props.renaming ? (
+        <RenameInput initial={node.name} onDone={props.onRename} />
+      ) : (
+        <span className={`min-w-0 flex-1 truncate ${node.kind === "project" ? "font-medium" : ""}`}>{node.name}</span>
+      )}
+      {hasNote && !props.renaming && (
+        <span title="Tem nota associada" className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-faint" />
+      )}
+    </div>
+  );
+}
+
+function RenameInput({ initial, onDone }: { initial: string; onDone(name: string | null): void }): ReactElement {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  const finish = (value: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(value);
+  };
+  return (
+    <input
+      ref={ref}
+      defaultValue={initial}
+      aria-label="Novo nome"
+      className="min-w-0 flex-1 rounded-control border border-accent bg-editor px-1 text-fg outline-none"
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") finish(e.currentTarget.value);
+        if (e.key === "Escape") finish(null);
+      }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+    />
+  );
+}
+
+function EmptyTree({ onCreate }: { onCreate(kind: "document" | ContainerKind): void }): ReactElement {
+  return (
+    <div className="flex flex-col gap-2 px-4 py-6 text-muted">
+      <p>Este Space está vazio.</p>
+      <button type="button" className="text-left text-accent hover:underline" onClick={() => onCreate("document")}>
+        Criar um documento
+      </button>
+      <button type="button" className="text-left text-accent hover:underline" onClick={() => onCreate("project")}>
+        Criar um projeto
+      </button>
+    </div>
+  );
+}
+
+function SpaceSwitcher(): ReactElement {
+  const { session, switchSpace } = useServices();
+  return (
+    <button
+      type="button"
+      onClick={switchSpace}
+      title="Trocar de Space"
+      className="flex h-bar shrink-0 items-center gap-2 border-t border-line px-3 text-left hover:bg-hover"
+    >
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-space" />
+      <span className="min-w-0 flex-1 truncate font-medium">{session.name}</span>
+      <ChevronsUpDown size={14} className="shrink-0 text-faint" />
+    </button>
+  );
+}
+
+export function ToolbarButton(props: {
+  label: string;
+  onClick(): void;
+  active?: boolean;
+  children: ReactElement;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      title={props.label}
+      aria-label={props.label}
+      aria-pressed={props.active}
+      onClick={props.onClick}
+      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-control ${
+        props.active ? "bg-active text-fg" : "text-muted hover:bg-hover hover:text-fg"
+      }`}
+    >
+      {props.children}
+    </button>
+  );
+}

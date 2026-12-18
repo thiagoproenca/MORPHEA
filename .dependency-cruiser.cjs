@@ -82,6 +82,7 @@ module.exports = {
   options: {
     // Não segue o que está em node_modules, mas mantém os imports visíveis para as regras.
     doNotFollow: { path: "node_modules" },
+    exclude: { path: "(^|/)dist/" },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "tsconfig.base.json" },
     enhancedResolveOptions: {

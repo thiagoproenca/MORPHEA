@@ -117,6 +117,34 @@ export class YjsSpace {
     return this.meta().get("spaceId") as string;
   }
 
+  /** Nome do Space, ou `null` para usar o nome da pasta. */
+  get name(): string | null {
+    const name = this.meta().get("name");
+    return typeof name === "string" && name.trim() !== "" ? name : null;
+  }
+
+  /** Cor de destaque do Space (#rrggbb), ou `null`. */
+  get color(): string | null {
+    const color = this.meta().get("color");
+    return typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null;
+  }
+
+  /** Define nome e cor do Space. `null` remove. */
+  setIdentity(identity: { name?: string | null; color?: string | null }): void {
+    if (identity.color && !/^#[0-9a-fA-F]{6}$/.test(identity.color)) {
+      throw new SpaceError("invalid-document", `Cor inválida: ${identity.color}`);
+    }
+    this.doc.transact(() => {
+      const meta = this.meta();
+      for (const key of ["name", "color"] as const) {
+        const value = identity[key];
+        if (value === undefined) continue;
+        if (value === null || value.trim() === "") meta.delete(key);
+        else meta.set(key, key === "name" ? value.trim().slice(0, 120) : value);
+      }
+    });
+  }
+
   get saveState(): SaveState {
     return this.saver.state;
   }
