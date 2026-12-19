@@ -98,6 +98,8 @@ export interface DocumentTypeDefinition {
   readonly id: string;
   readonly title: string;
   readonly icon: string;
+  /** Rótulo da ação de criar, como "Nova página". Padrão: "Novo: <título>". API 0.1.1. */
+  readonly createLabel?: string;
   mount(container: HTMLElement, context: EditorContext): EditorInstance;
   readonly tools?: readonly ToolDefinition[];
   readonly defaultProperties?: readonly PropertyDefinition[];

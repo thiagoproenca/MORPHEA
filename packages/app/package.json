@@ -17,6 +17,7 @@
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@morphea/core": "workspace:*",
     "@morphea/plugin-api": "workspace:*",
+    "@morphea/plugin-page": "workspace:*",
     "@morphea/plugin-text": "workspace:*",
     "@morphea/plugin-today": "workspace:*",
     "@morphea/shell": "workspace:*",

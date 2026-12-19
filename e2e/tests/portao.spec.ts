@@ -3,7 +3,7 @@ import {
   chooseTheme,
   createSpace,
   editor,
-  newDocument,
+  newNote,
   openDocument,
   reopen,
   switchSpace,
@@ -18,7 +18,7 @@ import {
 test("nada se perde ao recarregar: árvore, abas e texto voltam", async ({ page }) => {
   await page.goto("/");
   await createSpace(page, "Faculdade");
-  await newDocument(page, "Prova 1");
+  await newNote(page, "Prova 1");
   await openDocument(page, "Prova 1");
   await write(page, "Prova 1", "Modelagem ER e normalização.");
   await waitSaved(page);
@@ -33,7 +33,7 @@ test("nada se perde ao recarregar: árvore, abas e texto voltam", async ({ page 
 test("recarregar logo depois de digitar também não perde nada", async ({ page }) => {
   await page.goto("/");
   await createSpace(page, "Rascunhos");
-  await newDocument(page, "Ideia");
+  await newNote(page, "Ideia");
   await openDocument(page, "Ideia");
   await waitSaved(page);
   // O navegador pergunta se quer sair com edições pendentes: a pessoa confirma.
@@ -47,8 +47,8 @@ test("recarregar logo depois de digitar também não perde nada", async ({ page 
 test("trocar de Space restaura as abas e as divisões de cada um", async ({ page }) => {
   await page.goto("/");
   await createSpace(page, "Faculdade");
-  await newDocument(page, "Cálculo");
-  await newDocument(page, "Banco de Dados");
+  await newNote(page, "Cálculo");
+  await newNote(page, "Banco de Dados");
   await openDocument(page, "Cálculo");
   await openDocument(page, "Banco de Dados");
   await write(page, "Banco de Dados", "SQL");
@@ -61,7 +61,7 @@ test("trocar de Space restaura as abas e as divisões de cada um", async ({ page
   await page.getByLabel("Nome do Space").fill("Trabalho");
   await page.getByRole("button", { name: "Criar", exact: true }).click();
   await expect(page.getByText("Boas-vindas ao MORPHÈA")).toHaveCount(0); // o tema já foi escolhido
-  await newDocument(page, "Reunião");
+  await newNote(page, "Reunião");
   await openDocument(page, "Reunião");
   await expect(page.locator(".dv-tab")).toHaveCount(1);
   await waitSaved(page);

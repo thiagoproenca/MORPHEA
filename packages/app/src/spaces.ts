@@ -128,9 +128,12 @@ export async function openDemo(app: App): Promise<OpenSpace> {
   const space = await openSpace(files, { create: true });
   space.setIdentity({ name: "Demonstração", color: "#2f9e6b" });
   const content = seedDemo(space.tree, app.host);
-  for (const [id, text] of content) {
+  // O BlockNote só é baixado se houver Página para escrever.
+  const pages = [...content.values()].some((c) => c.kind === "page") ? await import("@morphea/plugin-page/seed") : null;
+  for (const [id, item] of content) {
     const handle = await space.openDocument(id);
-    handle.doc.getText(TEXT_KEY).insert(0, text);
+    if (item.kind === "text") handle.doc.getText(TEXT_KEY).insert(0, item.text);
+    else await pages?.writeMarkdown(handle.doc, item.markdown);
     await handle.release();
   }
   await space.flush();

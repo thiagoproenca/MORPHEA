@@ -1,0 +1,76 @@
+/*
+ * A Página usa os tokens do MORPHÈA (ADR-014): temas e snippets mudam as
+ * cores daqui também. O BlockNote 0.58 (interface ariakit) define as próprias
+ * variáveis em `.bn-root` e `.bn-root[data-color-scheme=dark]`; o `:root` na
+ * frente dá prioridade a estas, nos dois esquemas. Menus flutuantes também
+ * ficam dentro de um `.bn-root`.
+ */
+:root .bn-root,
+:root .bn-root[data-color-scheme] {
+  --bn-text-color-primary: var(--mo-text);
+  --bn-text-color-secondary: var(--mo-text-muted);
+  --bn-text-color-muted: var(--mo-text-muted);
+  --bn-text-color-placeholder: var(--mo-text-faint);
+  --bn-background-color-editor: var(--mo-bg-editor);
+  --bn-background-color-muted: var(--mo-bg-panel);
+  --bn-text-color-menu: var(--mo-text);
+  --bn-background-color-menu: var(--mo-bg-elevated);
+  --bn-text-color-tooltip: var(--mo-text);
+  --bn-background-color-tooltip: var(--mo-bg-elevated);
+  --bn-text-color-hovered: var(--mo-text);
+  --bn-background-color-hovered: var(--mo-bg-hover);
+  --bn-text-color-selected: var(--mo-text);
+  --bn-background-color-selected: var(--mo-bg-active);
+  --bn-text-color-disabled: var(--mo-text-faint);
+  --bn-background-color-disabled: var(--mo-bg-panel);
+  --bn-border-color: var(--mo-border);
+  --bn-border-color-strong: var(--mo-border-strong);
+  --bn-focus-ring-color: var(--mo-focus-ring);
+  --bn-accent-color: var(--mo-accent);
+  --bn-error-color: var(--mo-danger);
+  --bn-warning-color: var(--mo-warning);
+  --bn-success-color: var(--mo-success);
+  --bn-font-family-default: var(--mo-font-text);
+  --bn-radius-small: var(--mo-radius-control);
+  --bn-radius-medium: var(--mo-radius-control);
+  --bn-radius-large: var(--mo-radius-floating);
+  --bn-shadow-default: var(--mo-shadow-floating);
+  --bn-shadow-subtle: var(--mo-shadow-floating);
+}
+
+/* A ariakit fixa um azul (#007acc) no item ativo dos menus; aqui vale o tema. */
+:root .bn-ak-menu-item[data-active-item],
+:root .bn-ak-menu-item[aria-selected="true"],
+:root .bn-ak-select-item[data-active-item],
+:root .bn-ak-tab[aria-selected="true"] {
+  color: var(--mo-text);
+  background-color: var(--mo-bg-active);
+}
+
+:root .bn-ak-menu-item:hover,
+:root .bn-ak-tab:hover[aria-selected="true"] {
+  color: var(--mo-text);
+  background-color: var(--mo-bg-hover);
+}
+
+.mo-page {
+  height: 100%;
+  overflow-y: auto;
+  background: var(--mo-bg-editor);
+}
+
+.mo-page > .bn-container {
+  min-height: 100%;
+}
+
+/* Linha confortável de ler, centralizada, como o editor de Nota. */
+.mo-page .bn-editor {
+  padding: var(--mo-space-8) max(var(--mo-space-6), calc((100% - 46rem) / 2));
+  font-size: var(--mo-font-size-text);
+  line-height: var(--mo-line-height-text);
+  caret-color: var(--mo-accent);
+}
+
+.mo-page .bn-editor ::selection {
+  background: var(--mo-selection);
+}
