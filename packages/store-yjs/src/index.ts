@@ -16,6 +16,7 @@ export {
   YjsSpace,
   type DocumentHandle,
   type OpenSpaceOptions,
+  type RecoveryJournal,
   type SpaceErrorCode,
 } from "./space";
 export { NODES_KEY, YTreeStore } from "./tree-store";

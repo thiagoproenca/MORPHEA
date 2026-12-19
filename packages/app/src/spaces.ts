@@ -10,6 +10,8 @@ import type { SpaceLocation } from "./platform";
 export interface OpenSpace {
   readonly session: SpaceSession;
   readonly kind: SpaceLocation["kind"] | "demo";
+  /** Guarda no diário de recuperação o que ainda não foi gravado (ADR-025). */
+  journal(): boolean;
   close(): Promise<void>;
 }
 
@@ -49,6 +51,7 @@ async function attach(app: App, space: YjsSpace, files: SpaceStore, folderName: 
   return {
     session: sessionFrom(space, files, folderName),
     kind,
+    journal: () => space.writeJournal(),
     async close() {
       stopSnippets();
       app.appearance.setSnippets([]);
@@ -70,13 +73,15 @@ export async function openLocation(
   confirmCreate: (name: string) => Promise<boolean>,
   identity?: { name: string },
 ): Promise<OpenSpace | null> {
+  const journal = app.platform.recoveryJournal;
+  const options = journal ? { journal } : {};
   let space: YjsSpace;
   try {
-    space = await openSpace(location.files);
+    space = await openSpace(location.files, options);
   } catch (error) {
     if (!(error instanceof SpaceError && error.code === "not-found")) throw error;
     if (!identity && !(await confirmCreate(location.folderName))) return null;
-    space = await openSpace(location.files, { create: true });
+    space = await openSpace(location.files, { ...options, create: true });
     if (identity) {
       space.setIdentity(identity);
       await space.flush();

@@ -1,0 +1,16 @@
+{
+  "name": "@morphea/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Testes de ponta a ponta do portão do M0, na versão web, num navegador de verdade.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12"
+  }
+}

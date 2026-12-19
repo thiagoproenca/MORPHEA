@@ -6,7 +6,7 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 
 ## Estado
 
-**Marco atual: M0 — Fundação.**
+**M0 — Fundação: concluído.** Próximo marco: M1 — Nota (editor de blocos, metadados, wikilinks, busca no Space).
 
 | Passo | Conteúdo | Estado |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 | 6 | Shell: dockview, Task Bar, painel lateral, Information Bar, paleta | Feito |
 | 7 | Tipo de documento provisório "texto simples" | Feito |
 | 8 | App desktop com Tauri e adaptador `store-fs` | Feito |
-| 9 | Testes do portão com Playwright | Próximo |
+| 9 | Testes do portão com Playwright | Feito |
 
 ## Versão web
 
@@ -49,7 +49,9 @@ pnpm check      # typecheck + regras de fronteira + testes + build
 
 Na versão web, "Abrir pasta como Space" funciona no Chrome e no Edge. Em qualquer navegador dá para criar um Space guardado no próprio navegador ou abrir a demonstração em memória.
 
-Comandos separados: `pnpm typecheck`, `pnpm lint:boundaries`, `pnpm test`.
+Comandos separados: `pnpm typecheck`, `pnpm lint:boundaries`, `pnpm test`, `pnpm build`.
+
+Portão do M0 ("trocar de Space restaura as abas e nada se perde ao recarregar"), na versão web compilada: `pnpm build && pnpm e2e`. A CI roda no Chromium e no Firefox; localmente, `E2E_FIREFOX=0` deixa só o Chromium.
 
 Os testes do `store-web` rodam num Chromium de verdade. Na primeira vez, instale-o com
 `pnpm --filter @morphea/store-web exec playwright install chromium`, ou aponte para um Chrome já instalado com
@@ -126,6 +128,8 @@ await space.close();                         // grava o que faltar
 - Cada nó da árvore é um `Y.Map` próprio e só os campos alterados são gravados. Renomear num computador e mover no outro: as duas mudanças sobrevivem.
 - Salvamento automático 500 ms depois da última edição, com no máximo 5 s de espera para quem edita sem parar (ADR-019). "Salvo" só aparece depois que a gravação termina; uma falha vira "error" e é tentada de novo com espera crescente (1 s, 2 s, 4 s… até 30 s).
 - Arquivo ilegível ou incompleto não abre e nunca é sobrescrito. Formato mais novo que o suportado também não abre.
+- Arquivo de 0 byte vale como "ainda sem conteúdo": é o que sobra quando a página fecha entre criar o arquivo e escrever nele.
+- **Diário de recuperação (ADR-025, só na web):** ao fechar ou recarregar, o navegador não espera uma gravação. O que ainda não chegou à pasta vai para o `localStorage`, que é síncrono, e volta na próxima abertura. A pergunta "Sair do site?" só aparece se o diário falhar.
 
 ### No navegador
 

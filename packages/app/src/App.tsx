@@ -13,6 +13,7 @@ export function App({ app }: { app: AppServices }): ReactElement {
     return app.platform.onClose({
       hasUnsaved: () => open.session.saveState !== "saved",
       flush: () => open.session.flush(),
+      journal: () => open.journal(),
     });
   }, [open, app.platform]);
 

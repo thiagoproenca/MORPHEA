@@ -22,3 +22,12 @@ jobs:
       - run: pnpm lint:boundaries
       - run: pnpm test
       - run: pnpm build
+      # Portão do M0, na versão web compilada, no Chromium e no Firefox.
+      - run: pnpm --filter @morphea/e2e exec playwright install --with-deps chromium firefox
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: relatorio-e2e
+          path: e2e/playwright-report
+          retention-days: 14
