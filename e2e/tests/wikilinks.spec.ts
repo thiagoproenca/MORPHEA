@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createSpace, editor, newDocument, openDocument, reopen, tab, treeItem, waitSaved } from "./helpers";
+import { createSpace, editor, newDocument, newNote, openDocument, reopen, tab, treeItem, waitSaved } from "./helpers";
 
 /** M1 passo 3a: wikilinks na Página, backlinks e o caminho da lixeira (ADR-028). */
 
@@ -148,4 +148,66 @@ test("“Ligar todos” leva para a página nova também os links de documentos 
   await reopen(page, "Faculdade");
   await openDocument(page, "Plano");
   await expect(link(page, "Plano", "Prova 1")).toHaveAttribute("data-status", "ok");
+});
+
+test("Nota: [[ sugere documentos, a etiqueta lembra o atalho e Ctrl+clique segue o link", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await newDocument(page, "Prova 1");
+  await newDocument(page, "Prova 2");
+  await newNote(page, "Rascunho");
+  await openDocument(page, "Rascunho");
+  const box = editor(page, "Rascunho");
+  await box.click();
+  await page.keyboard.type("[[prova 1");
+  const menu = page.getByRole("listbox", { name: "Documentos para o link" });
+  await expect(menu.getByRole("option", { name: /Prova 1/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(" revisar\nDepois [[Prova 2]]");
+  await expect(box).toHaveValue("[[Prova 1]] revisar\nDepois [[Prova 2]]");
+
+  // Cursor dentro do link: a etiqueta mostra o alvo e o atalho.
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("status").filter({ hasText: "Abrir “Prova 2”" })).toContainText(/(Ctrl|⌘)\+clique/);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(tab(page, "Prova 2")).toBeVisible();
+
+  // Ctrl+clique sobre o primeiro link (começo da primeira linha).
+  await tab(page, "Rascunho").click();
+  const start = await box.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { x: parseFloat(cs.paddingLeft) + 20, y: parseFloat(cs.paddingTop) + 8 };
+  });
+  await box.click({ modifiers: ["ControlOrMeta"], position: start });
+  await expect(tab(page, "Prova 1")).toBeVisible();
+  const panel = await backlinks(page);
+  await expect(panel.getByRole("button", { name: /Rascunho/ })).toBeVisible();
+});
+
+test("renomear uma página atualiza os [[links]] das Notas; na Página, [[Nome|texto]] mostra o texto", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await newDocument(page, "Prova 1");
+  await newDocument(page, "Resumo");
+  await newNote(page, "Rascunho");
+  await openDocument(page, "Rascunho");
+  await editor(page, "Rascunho").click();
+  await page.keyboard.type("Ver [[Prova 1]] e [[Prova 1|a primeira]].");
+  await openDocument(page, "Resumo");
+  await editor(page, "Resumo").click();
+  await insertLink(page, "Prova 1|a primeira prova", /Prova 1, mostrando/);
+  await expect(link(page, "Resumo", "a primeira prova")).toHaveAttribute("data-status", "ok");
+  await waitSaved(page);
+
+  await treeItem(page, "Prova 1").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Renomear" }).click();
+  await page.getByLabel("Novo nome").fill("P1");
+  await page.getByLabel("Novo nome").press("Enter");
+  await expect(page.getByText(/2 links atualizados para “P1” em 1 documento/)).toBeVisible();
+  await tab(page, "Rascunho").click();
+  await expect(editor(page, "Rascunho")).toHaveValue("Ver [[P1]] e [[P1|a primeira]].");
+  // O texto escolhido continua; o link segue apontando para a página renomeada.
+  await tab(page, "Resumo").click();
+  await expect(link(page, "Resumo", "a primeira prova")).toHaveAttribute("title", "Abrir “P1”");
 });

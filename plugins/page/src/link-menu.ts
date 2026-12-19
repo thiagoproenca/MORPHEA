@@ -11,6 +11,8 @@ export interface LinkChoice {
   readonly name: string;
   readonly path: string;
   readonly docType?: string;
+  /** Texto escolhido com `|`, mostrado no lugar do nome. */
+  readonly alias?: string;
 }
 
 export const MAX_LINK_CHOICES = 8;
@@ -21,8 +23,11 @@ export const MAX_LINK_CHOICES = 8;
  * exatamente esse nome, a última opção é um link pendente com ele.
  */
 export function linkChoices(documents: readonly DocumentSummary[], rawQuery: string, self: string): LinkChoice[] {
-  // Quem digita "[[Nome]]" inteiro não quer os colchetes no nome.
-  const query = rawQuery.replace(/\]+$/, "").trim();
+  // Quem digita "[[Nome]]" inteiro não quer os colchetes no nome; depois do
+  // "|" vem o texto a mostrar, como no Obsidian.
+  const [rawName = "", ...rest] = rawQuery.replace(/\]+$/, "").split("|");
+  const query = rawName.trim();
+  const alias = rest.join("|").trim();
   const q = fold(query);
   const scored: { doc: DocumentSummary; rank: number }[] = [];
   for (const doc of documents) {
@@ -35,8 +40,8 @@ export function linkChoices(documents: readonly DocumentSummary[], rawQuery: str
   scored.sort((a, b) => a.rank - b.rank || a.doc.name.localeCompare(b.doc.name, "pt-BR"));
   const choices: LinkChoice[] = scored
     .slice(0, MAX_LINK_CHOICES)
-    .map(({ doc }) => ({ target: doc.id, name: doc.name, path: doc.path, docType: doc.docType }));
+    .map(({ doc }) => ({ target: doc.id, name: doc.name, path: doc.path, docType: doc.docType, ...(alias ? { alias } : {}) }));
   const exact = scored.some((s) => s.rank === 0);
-  if (query !== "" && !exact) choices.push({ target: "", name: query, path: "" });
+  if (query !== "" && !exact) choices.push({ target: "", name: query, path: "", ...(alias ? { alias } : {}) });
   return choices;
 }

@@ -1,10 +1,18 @@
 import type { NodeId, ResolvedTree, Unsubscribe } from "@morphea/core";
 import type { LinkRef, PluginHost, Y } from "@morphea/plugin-api";
 import type { SpaceSession } from "../session";
-import { resolveLink } from "./links";
+import { normalizeName, resolveLink } from "./links";
 
 /** Quanto esperar depois da última edição para reler os links de um documento. */
 export const REINDEX_DELAY = 400;
+
+/** Resultado de uma renomeação: quantos links mudaram, em quantos documentos. */
+export interface RenameReport {
+  readonly from: string;
+  readonly to: string;
+  readonly links: number;
+  readonly documents: number;
+}
 
 export interface Backlink {
   readonly source: NodeId;
@@ -20,6 +28,11 @@ export interface Backlink {
  */
 export class LinkIndex {
   private readonly entries = new Map<NodeId, readonly LinkRef[]>();
+  /** Último nome conhecido de cada documento, para perceber renomeações. */
+  private readonly names = new Map<NodeId, string>();
+  private renaming: Promise<void> = Promise.resolve();
+  /** Avisado depois de atualizar os links de uma renomeação. */
+  onRenamed: ((report: RenameReport) => void) | null = null;
   private readonly listeners = new Set<() => void>();
   private stopTree: Unsubscribe | null = null;
   private disposed = false;
@@ -37,7 +50,9 @@ export class LinkIndex {
     this.stopTree?.();
     this.stopTree = this.session.tree.events.on("tree.changed", ({ ids }) => this.onTreeChanged(ids));
     const tree = this.session.tree.resolved();
-    const queue = [...tree.nodes.values()].filter((n) => n.kind === "document").map((n) => n.id);
+    const docs = [...tree.nodes.values()].filter((n) => n.kind === "document");
+    for (const n of docs) this.names.set(n.id, n.name);
+    const queue = docs.map((n) => n.id);
     const worker = async (): Promise<void> => {
       for (let id = queue.shift(); id !== undefined && !this.disposed; id = queue.shift()) {
         await this.indexStored(id);
@@ -148,15 +163,65 @@ export class LinkIndex {
     }
   }
 
+  /** Espera as atualizações de renomeação em andamento (para testes e para fechar). */
+  idle(): Promise<void> {
+    return this.renaming;
+  }
+
   private onTreeChanged(ids: readonly NodeId[]): void {
     const tree = this.session.tree.resolved();
     for (const id of ids) {
       const node = tree.nodes.get(id);
-      if (!node) this.entries.delete(id);
-      else if (node.kind === "document" && !this.entries.has(id)) this.entries.set(id, []);
+      if (!node) {
+        this.entries.delete(id);
+        this.names.delete(id);
+        continue;
+      }
+      if (node.kind !== "document") continue;
+      if (!this.entries.has(id)) this.entries.set(id, []);
+      const before = this.names.get(id);
+      this.names.set(id, node.name);
+      if (before !== undefined && normalizeName(before) !== normalizeName(node.name)) {
+        const rename = { id, from: before, to: node.name };
+        this.renaming = this.renaming.then(() => this.applyRename(rename)).catch(() => undefined);
+      }
     }
     // Renomear, mover ou excluir muda para onde os links resolvem.
     this.notify();
+  }
+
+  /**
+   * Links que valem pelo nome antigo passam a valer para o documento
+   * renomeado (ADR-028). Se outro documento ainda tem o nome antigo, os links
+   * continuam apontando para ele e nada muda.
+   */
+  private async applyRename(rename: { id: NodeId; from: string; to: string }): Promise<void> {
+    if (this.disposed) return;
+    const tree = this.session.tree.resolved();
+    const old = normalizeName(rename.from);
+    for (const node of tree.nodes.values()) {
+      if (node.kind === "document" && !tree.trashed.has(node.id) && normalizeName(node.name) === old) return;
+    }
+    let links = 0;
+    let documents = 0;
+    for (const [source, refs] of [...this.entries]) {
+      if (!refs.some((l) => !l.target && normalizeName(l.name) === old)) continue;
+      const node = this.session.tree.get(source);
+      const type = this.host.documentTypes.get(node?.docType ?? "");
+      if (!node || !type?.renameLinks) continue;
+      const handle = await this.session.openDocument(source);
+      try {
+        const changed = type.renameLinks(handle.doc, rename);
+        if (changed > 0) {
+          links += changed;
+          documents++;
+        }
+        this.indexDoc(source, handle.doc);
+      } finally {
+        await handle.release();
+      }
+    }
+    if (links > 0) this.onRenamed?.({ from: rename.from, to: rename.to, links, documents });
   }
 
   private notify(): void {

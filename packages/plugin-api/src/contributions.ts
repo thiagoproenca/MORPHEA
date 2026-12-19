@@ -121,6 +121,19 @@ export interface DocumentTypeDefinition {
    * lixeira e pede para ligar todos os links a ela. Retorna quantos mudaram.
    */
   retargetLinks?(doc: Y.Doc, from: string, to: string): number;
+  /**
+   * Um documento foi renomeado: links deste documento que valem pelo nome
+   * antigo passam a valer para ele (o novo nome, ou o ID quando o tipo guarda
+   * IDs). Links com ID não precisam mudar. Retorna quantos mudaram. API 0.2.1.
+   */
+  renameLinks?(doc: Y.Doc, rename: LinkRename): number;
+}
+
+/** Um documento renomeado, para `renameLinks`. */
+export interface LinkRename {
+  readonly id: string;
+  readonly from: string;
+  readonly to: string;
 }
 
 /** Um documento do Space, como os plugins o veem. */

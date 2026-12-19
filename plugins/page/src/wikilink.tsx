@@ -40,28 +40,31 @@ export const wikilinkSpec = createReactInlineContentSpec(
     propSchema: {
       target: { default: "" },
       name: { default: "" },
+      /** Texto mostrado no lugar do nome, como `[[Nome|texto]]` no Obsidian. */
+      alias: { default: "" },
     },
     content: "none",
   },
   {
     render: function Wikilink(props): ReactElement {
-      const { target, name } = props.inlineContent.props;
+      const { target, name, alias } = props.inlineContent.props;
       const host = linkHosts.get(props.editor);
       const link: LinkRef = target ? { target, name } : { name };
       const resolved = useResolved(host, link);
-      const label = resolved.status === "ok" ? resolved.name : name || resolved.name;
+      const targetName = resolved.status === "ok" ? resolved.name : name || resolved.name;
+      const label = alias || targetName;
       const hint =
         resolved.status === "ok"
-          ? `Abrir “${label}”`
+          ? `Abrir “${targetName}”`
           : resolved.status === "trashed"
-            ? `“${label}” está na lixeira`
-            : `“${label}” ainda não existe: clique para criar`;
+            ? `“${targetName}” está na lixeira`
+            : `“${targetName}” ainda não existe: clique para criar`;
       const follow = async () => {
         if (!host) return;
         const id = await host.workspace.followLink(link, host.node);
         if (!id || id === target) return;
         const now = host.workspace.resolveLink({ target: id, name });
-        props.updateInlineContent({ type: WIKILINK_TYPE, props: { target: id, name: now.name } });
+        props.updateInlineContent({ type: WIKILINK_TYPE, props: { target: id, name: now.name, alias } });
       };
       return (
         <span

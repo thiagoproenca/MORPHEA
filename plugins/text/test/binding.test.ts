@@ -72,6 +72,6 @@ describe("Plugin Texto", () => {
         return { dispose() {} };
       },
     } as never);
-    expect(exported).toEqual(["conteúdo", { text: "conteúdo" }]);
+    expect(exported).toEqual(["conteúdo", { text: "conteúdo", links: [] }]);
   });
 });
