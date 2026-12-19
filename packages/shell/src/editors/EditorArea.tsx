@@ -10,6 +10,7 @@ import {
 } from "dockview-react";
 import { FileX, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { Metadata } from "../metadata/Metadata";
 import { createLabel } from "../workbench/doc-types";
 import { Icon, useServices, useTree, type OpenOptions, type WorkbenchServices } from "../workbench/services";
 
@@ -183,6 +184,7 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-editor">
       {trashed && <TrashBanner docId={docId} />}
+      {type && state !== "error" && <Metadata docId={docId} readOnly={trashed} />}
       <div ref={containerRef} className="min-h-0 flex-1" />
       {state === "no-editor" && (
         <Message

@@ -130,9 +130,9 @@ export function Explorer(): ReactElement {
         const hasNote = tree.noteOf.has(node.id);
         items.push(
           hasNote
-            ? { label: "Abrir nota", icon: "chevrons-right", shortcut: "Alt+Enter", run: () => noteAction(services, tree, node.id) }
+            ? { label: "Abrir página associada", icon: "chevrons-right", shortcut: "Alt+Enter", run: () => noteAction(services, tree, node.id) }
             : {
-                label: "Adicionar nota",
+                label: "Criar página associada",
                 icon: "plus",
                 shortcut: "Alt+Enter",
                 disabled: !defaultDocType(services),
@@ -436,7 +436,7 @@ function noteAction(services: WorkbenchServices, tree: ResolvedTree, structureId
   }
   const docType = defaultDocType(services);
   if (!docType) {
-    services.ui.toast("Nenhum tipo de documento instalado para criar a nota", "error");
+    services.ui.toast("Nenhum tipo de documento instalado para criar a página", "error");
     return false;
   }
   try {
@@ -444,7 +444,7 @@ function noteAction(services: WorkbenchServices, tree: ResolvedTree, structureId
     services.openDocument(note.id);
     return true;
   } catch (error) {
-    services.ui.toast(error instanceof TreeError ? error.message : "Não foi possível criar a nota", "error");
+    services.ui.toast(error instanceof TreeError ? error.message : "Não foi possível criar a página", "error");
     return false;
   }
 }
@@ -463,7 +463,7 @@ function NoteButton(props: {
   emphasize?: boolean;
 }): ReactElement {
   const services = useServices();
-  const label = props.hasNote ? `Abrir a nota de “${props.name}”` : `Adicionar nota a “${props.name}”`;
+  const label = props.hasNote ? `Abrir a página de “${props.name}”` : `Criar página associada a “${props.name}”`;
   return (
     <button
       type="button"

@@ -162,3 +162,26 @@ describe("LinkIndex: renomear", () => {
     index.dispose();
   });
 });
+
+describe("LinkIndex: propriedades de link", () => {
+  it("contam nos backlinks, inclusive vindas de um projeto, e seguem a renomeação", async () => {
+    const { tree, session, host } = setup();
+    const alvo = tree.createDocument({ name: "Livro", docType: "page" });
+    const bd = tree.createStructure({ kind: "project", name: "Banco de Dados" });
+    tree.setProperty(bd.id, "fonte", { target: alvo.id, name: "Livro" });
+    const doc = tree.createDocument({ name: "Resumo", docType: "page" });
+    tree.setProperty(doc.id, "ver", { name: "Apostila" }, "link");
+    const apostila = tree.createDocument({ name: "Apostila", docType: "page" });
+    const index = new LinkIndex(session, host);
+    await index.start();
+    expect(index.backlinks(alvo.id)).toEqual([{ source: bd.id, count: 1 }]);
+    expect(index.explicitLinksTo(alvo.id)).toEqual([{ source: bd.id, count: 1 }]);
+    // Link pendente pelo nome: vale enquanto o nome bate, e ganha o ID ao renomear.
+    expect(index.backlinks(apostila.id)).toEqual([{ source: doc.id, count: 1 }]);
+    tree.rename(apostila.id, "Apostila 2026");
+    await index.idle();
+    expect(tree.get(doc.id)?.properties?.ver).toEqual({ target: apostila.id, name: "Apostila 2026" });
+    expect(index.backlinks(apostila.id)).toEqual([{ source: doc.id, count: 1 }]);
+    index.dispose();
+  });
+});

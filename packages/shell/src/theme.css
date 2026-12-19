@@ -188,3 +188,27 @@ body.mo-resizing * {
 .dockview-theme-morphea .dv-tab.dv-active-tab .mo-tab-close {
   opacity: 1;
 }
+
+/* Link numa propriedade (Metadados): mesmas cores do wikilink da Página. */
+.mo-property-link {
+  color: var(--mo-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--mo-accent) 40%, transparent);
+  text-underline-offset: 2px;
+}
+
+.mo-property-link[data-status="missing"],
+.mo-property-link[data-status="trashed"] {
+  color: var(--mo-text-faint);
+  text-decoration-style: dashed;
+  text-decoration-color: var(--mo-text-faint);
+}
+
+.mo-property-link[data-status="trashed"] {
+  text-decoration-line: underline line-through;
+}
+
+/* O seletor de data nativo segue o tema (ícone do calendário legível no escuro). */
+:root[data-theme="dark"] .mo-metadata input[type="date"] {
+  color-scheme: dark;
+}
