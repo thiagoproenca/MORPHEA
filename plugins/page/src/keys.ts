@@ -4,3 +4,6 @@
  * carregarem o editor.
  */
 export const FRAGMENT_KEY = "page";
+
+/** Tipo do wikilink no esquema da Página; é também o nome do elemento no Yjs. Nunca mude. */
+export const WIKILINK_TYPE = "wikilink";

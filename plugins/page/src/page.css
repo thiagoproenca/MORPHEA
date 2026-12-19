@@ -74,3 +74,28 @@
 .mo-page .bn-editor ::selection {
   background: var(--mo-selection);
 }
+
+/* Wikilinks (ADR-028): cor de destaque; apagados quando o alvo não existe ou está na lixeira. */
+.mo-page .mo-wikilink {
+  color: var(--mo-accent);
+  cursor: pointer;
+  border-radius: 3px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--mo-accent) 40%, transparent);
+  text-underline-offset: 2px;
+}
+
+.mo-page .mo-wikilink:hover {
+  background: var(--mo-accent-subtle);
+}
+
+.mo-page .mo-wikilink[data-status="missing"],
+.mo-page .mo-wikilink[data-status="trashed"] {
+  color: var(--mo-text-faint);
+  text-decoration-style: dashed;
+  text-decoration-color: var(--mo-text-faint);
+}
+
+.mo-page .mo-wikilink[data-status="trashed"] {
+  text-decoration-line: underline line-through;
+}

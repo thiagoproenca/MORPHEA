@@ -139,7 +139,12 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
           if (focused && params.current.preview) props.api.updateParameters({ docId, preview: false });
         };
         handle.doc.on("update", pin);
-        unpin = () => handle.doc.off("update", pin);
+        // O índice de links acompanha o que se edita aqui.
+        const unwatch = services.links.watch(docId, handle.doc);
+        unpin = () => {
+          handle.doc.off("update", pin);
+          unwatch();
+        };
         setState("ready");
         // Prévia (clique simples) deixa o foco onde estava, como no VS Code:
         // o Explorador continua respondendo às setas e ao Delete.

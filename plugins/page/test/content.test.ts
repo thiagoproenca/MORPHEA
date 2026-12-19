@@ -50,7 +50,7 @@ describe("pageText: lê a Página direto do Yjs", () => {
   });
 
   it("Página vazia não tem texto", () => {
-    expect(pageText(new Y.Doc().getXmlFragment(FRAGMENT_KEY))).toEqual({ lines: [], headings: [] });
+    expect(pageText(new Y.Doc().getXmlFragment(FRAGMENT_KEY))).toEqual({ lines: [], headings: [], links: [] });
   });
 
   it("o menu de blocos não oferece imagem, vídeo, áudio nem arquivo ainda", () => {

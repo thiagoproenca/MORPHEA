@@ -2,8 +2,9 @@ import { Settings, type TreeNode } from "@morphea/core";
 import { describe, expect, it } from "vitest";
 import type { EditorInstance, Workspace } from "../src/contributions";
 import { definePlugin, PluginHost, type PluginContext } from "../src/host";
+import { PLUGIN_API_VERSION } from "../src/version";
 
-const manifest = (id: string, minApiVersion = "0.1.0") => ({ id, name: id, version: "1.0.0", minApiVersion });
+const manifest = (id: string, minApiVersion = PLUGIN_API_VERSION) => ({ id, name: id, version: "1.0.0", minApiVersion });
 
 function setup(active?: { docType: string; instance: EditorInstance }) {
   const notices: string[] = [];
@@ -11,6 +12,10 @@ function setup(active?: { docType: string; instance: EditorInstance }) {
   const workspace: Workspace = {
     activeEditor: () => (active ? { node: { id: "d1" } as TreeNode, ...active } : undefined),
     notify: (m) => notices.push(m),
+    documents: () => [],
+    resolveLink: (link) => ({ status: "missing", name: link.name }),
+    followLink: async () => null,
+    onDocumentsChange: () => () => undefined,
   };
   const settings = new Settings();
   const host = new PluginHost({ settings, workspace, onError: (id) => errors.push(id) });

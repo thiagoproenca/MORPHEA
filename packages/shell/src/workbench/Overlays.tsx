@@ -81,7 +81,7 @@ export function ConfirmDialog(): ReactElement | null {
             className="h-8 rounded-control border border-line-strong px-3 hover:bg-hover"
             onClick={() => request.resolve(false)}
           >
-            Cancelar
+            {request.cancelLabel ?? "Cancelar"}
           </button>
           <button
             type="button"

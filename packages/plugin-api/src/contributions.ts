@@ -1,4 +1,4 @@
-import type { SettingDefinition, TreeNode } from "@morphea/core";
+import type { SettingDefinition, TreeNode, Unsubscribe } from "@morphea/core";
 import type * as Y from "yjs";
 
 /**
@@ -62,12 +62,22 @@ export interface PropertyDefinition {
   readonly type: "text" | "date" | "list" | "tags" | "link";
 }
 
+/**
+ * Um wikilink (ADR-028). `target` é o ID do documento no mesmo Space; sem ele,
+ * o link vale pelo nome (link pendente, ou `[[Nome]]` numa Nota de texto puro).
+ * `name` é o nome visto ao criar o link: aparece se o alvo não existir mais.
+ */
+export interface LinkRef {
+  readonly target?: string;
+  readonly name: string;
+}
+
 export interface IndexedContent {
   /** Texto para a busca. */
   readonly text: string;
   readonly headings?: readonly string[];
-  /** IDs de documentos do mesmo Space para os quais este documento aponta. */
-  readonly links?: readonly string[];
+  /** Wikilinks deste documento, na ordem em que aparecem (repetidos contam). API 0.2. */
+  readonly links?: readonly LinkRef[];
 }
 
 export interface DocumentExporter {
@@ -105,6 +115,30 @@ export interface DocumentTypeDefinition {
   readonly defaultProperties?: readonly PropertyDefinition[];
   readonly exporter?: DocumentExporter;
   index?(doc: Y.Doc): IndexedContent;
+  /**
+   * Faz os links deste documento que apontam para `from` apontarem para `to`.
+   * Usado quando a pessoa cria uma página nova no lugar de uma que está na
+   * lixeira e pede para ligar todos os links a ela. Retorna quantos mudaram.
+   */
+  retargetLinks?(doc: Y.Doc, from: string, to: string): number;
+}
+
+/** Um documento do Space, como os plugins o veem. */
+export interface DocumentSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly docType: string;
+  /** Onde está: "Banco de Dados › Provas", ou vazio na raiz. */
+  readonly path: string;
+}
+
+/** Como um link está agora: o alvo existe, está na lixeira ou não existe. */
+export interface ResolvedLink {
+  readonly status: "ok" | "trashed" | "missing";
+  /** Documento encontrado (também quando está na lixeira). */
+  readonly id?: string;
+  /** Nome atual do alvo, ou o nome guardado no link quando não há alvo. */
+  readonly name: string;
 }
 
 /** O que o shell oferece aos plugins sobre a janela. */
@@ -113,6 +147,18 @@ export interface Workspace {
   activeEditor(): ActiveEditor | undefined;
   /** Aviso curto na interface. */
   notify(message: string, kind?: "info" | "error"): void;
+  /** Documentos do Space fora da lixeira, para sugerir alvos de link. API 0.2. */
+  documents(): readonly DocumentSummary[];
+  /** Situação atual de um link. API 0.2. */
+  resolveLink(link: LinkRef): ResolvedLink;
+  /**
+   * Segue um link a partir do documento `from`: abre o alvo, ou conduz a
+   * pessoa quando ele está na lixeira ou não existe (ADR-028). Retorna o ID
+   * a que o link deve apontar agora, ou null se ela desistiu. API 0.2.
+   */
+  followLink(link: LinkRef, from: TreeNode): Promise<string | null>;
+  /** Avisa quando documentos são criados, renomeados, movidos ou excluídos. API 0.2. */
+  onDocumentsChange(listener: () => void): Unsubscribe;
 }
 
 export interface ActiveEditor {

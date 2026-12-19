@@ -7,6 +7,10 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { AppearanceController } from "../appearance";
 import { EditorArea, openDocumentIn, type DocumentPanelParams } from "../editors/EditorArea";
 import { Explorer } from "../explorer/Explorer";
+import { Backlinks } from "../knowledge/Backlinks";
+import { followLink } from "../knowledge/follow";
+import { LinkIndex } from "../knowledge/link-index";
+import { documentSummaries, resolveLink } from "../knowledge/links";
 import { Trash } from "../trash/Trash";
 import type { SpaceSession } from "../session";
 import { InformationBar, TaskBar } from "./Bars";
@@ -52,12 +56,17 @@ export function Workbench(props: WorkbenchProps): ReactElement {
   const services = useMemo<WorkbenchServices>(() => {
     const ui = new UiStore();
     const overrides = props.keybindingOverrides ?? {};
+    const links = new LinkIndex(session, host);
     const workspace: Workspace = {
       activeEditor: () => {
         const id = dockRef.current.api?.activePanel?.id;
         return id ? editorsRef.current.get(id) : undefined;
       },
       notify: (message, kind) => ui.toast(message, kind),
+      documents: () => documentSummaries(session.tree.resolved()),
+      resolveLink: (link) => resolveLink(session.tree.resolved(), link),
+      followLink: (link, from) => followLink(s, links, link, from),
+      onDocumentsChange: (listener) => session.tree.events.on("tree.changed", () => listener()),
     };
     const s: WorkbenchServices = {
       session,
@@ -68,6 +77,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       workspace,
       isMac: props.isMac ?? /Mac|iPhone|iPad/.test(navigator.platform),
       editors: editorsRef.current,
+      links,
       dock: dockRef.current,
       keybindings: () => host.keybindings(overrides),
       openDocument: (id, options) => openDocumentIn(s, id, options),
@@ -112,8 +122,25 @@ export function Workbench(props: WorkbenchProps): ReactElement {
           return { dispose: () => queueMicrotask(() => root.unmount()) };
         },
       }),
+      host.views.register({
+        id: "workbench.backlinks",
+        title: "Backlinks",
+        icon: "link",
+        defaultLocation: "right",
+        mount(container) {
+          const root = createRoot(container);
+          root.render(
+            <ServicesProvider value={services}>
+              <Backlinks />
+            </ServicesProvider>,
+          );
+          return { dispose: () => queueMicrotask(() => root.unmount()) };
+        },
+      }),
       installKeyboard(services),
+      () => services.links.dispose(),
     ];
+    void services.links.start();
     appearance.setSpaceColor(session.color);
     props.onWorkspace?.(services.workspace);
     return () => {
@@ -122,6 +149,16 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       appearance.setSpaceColor(null);
     };
   }, [services, host, appearance, session]);
+
+  // Documento da aba ativa, para o painel direito (backlinks).
+  useEffect(() => {
+    if (!dockApi) return;
+    const docOf = (panel: { params?: unknown } | undefined) =>
+      ((panel?.params as DocumentPanelParams | undefined)?.docId ?? null) as string | null;
+    services.ui.update({ activeDoc: docOf(dockApi.activePanel) });
+    const d = dockApi.onDidActivePanelChange(() => services.ui.update({ activeDoc: docOf(dockApi.activePanel) }));
+    return () => d.dispose();
+  }, [dockApi, services]);
 
   // Restaura e salva o layout deste Space (.morphea/workspace.json).
   useEffect(() => {

@@ -25,7 +25,7 @@ export function createTodayPlugin(now: () => Date = () => new Date()) {
       id: "today",
       name: "Data de hoje",
       version: "0.1.0",
-      minApiVersion: "0.1.0",
+      minApiVersion: "0.2.0",
       description: "Insere a data de hoje onde está o cursor.",
       author: "MORPHÈA",
     },

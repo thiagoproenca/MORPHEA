@@ -4,6 +4,7 @@ import type { DockviewApi } from "dockview-react";
 import { icons, type LucideProps } from "lucide-react";
 import { createContext, useCallback, useContext, useSyncExternalStore, type ReactElement } from "react";
 import type { AppearanceController } from "../appearance";
+import type { LinkIndex } from "../knowledge/link-index";
 import type { SpaceSession } from "../session";
 import type { UiState, UiStore } from "./store";
 
@@ -26,6 +27,8 @@ export interface WorkbenchServices {
   /** Editores montados, por id de aba. */
   readonly editors: Map<string, ActiveEditor>;
   readonly dock: { api: DockviewApi | null };
+  /** Wikilinks do Space, para backlinks e para seguir links (ADR-028). */
+  readonly links: LinkIndex;
   /** Atalhos em vigor: padrões dos comandos com as trocas do app e do usuário. */
   keybindings(): KeybindingTable;
   openDocument(id: string, options?: OpenOptions): void;

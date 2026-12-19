@@ -2,12 +2,15 @@
 import { BlockNoteView } from "@blocknote/ariakit";
 import "@blocknote/ariakit/style.css";
 import type { BlockNoteEditor } from "@blocknote/core";
-import { useCreateBlockNote } from "@blocknote/react";
+import { SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem } from "@blocknote/react";
 import type { EditorContext, EditorInstance } from "@morphea/plugin-api";
 import { useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import "./page.css";
+import { linkChoices } from "./link-menu";
 import { pageEditorOptions } from "./options";
+import { linkHosts } from "./wikilink";
+import { WIKILINK_TYPE } from "./keys";
 import type { pageSchema } from "./schema";
 
 type PageEditor = BlockNoteEditor<typeof pageSchema.blockSchema, typeof pageSchema.inlineContentSchema, typeof pageSchema.styleSchema>;
@@ -32,9 +35,23 @@ function useScheme(doc: Document): Scheme {
 function Page(props: { context: EditorContext; onEditor(editor: PageEditor): void }): ReactElement {
   const { context } = props;
   const editor = useCreateBlockNote(pageEditorOptions(context.doc, context.node.name), [context.doc]);
+  // O link é desenhado pelo BlockNote fora desta árvore: acha o app por aqui.
+  linkHosts.set(editor, { workspace: context.workspace, node: context.node });
   useEffect(() => props.onEditor(editor), [editor, props]);
   const scheme = useScheme(document);
-  return <BlockNoteView editor={editor} theme={scheme} editable={!context.readOnly} />;
+  const linkItems = async (query: string): Promise<DefaultReactSuggestionItem[]> =>
+    linkChoices(context.workspace.documents(), query, context.node.id).map((choice) => ({
+      title: choice.target ? choice.name : `Link para “${choice.name}”`,
+      subtext: choice.target ? choice.path || "Raiz do Space" : "Ainda não existe: a página é criada ao clicar no link",
+      onItemClick: () => {
+        editor.insertInlineContent([{ type: WIKILINK_TYPE, props: { target: choice.target, name: choice.name } }, " "]);
+      },
+    }));
+  return (
+    <BlockNoteView editor={editor} theme={scheme} editable={!context.readOnly}>
+      <SuggestionMenuController triggerCharacter="[[" getItems={linkItems} />
+    </BlockNoteView>
+  );
 }
 
 /**
