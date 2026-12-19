@@ -39,6 +39,11 @@ export async function boot(platform: Platform): Promise<App> {
   const workspace: Workspace = {
     activeEditor: () => current?.activeEditor(),
     notify: (message, kind) => (current ? current.notify(message, kind) : console.info(message)),
+    // Sem Space aberto não há documentos; com um, vale o Workbench dele.
+    documents: () => current?.documents() ?? [],
+    resolveLink: (link) => current?.resolveLink(link) ?? { status: "missing", name: link.name },
+    followLink: (link, from) => current?.followLink(link, from) ?? Promise.resolve(null),
+    onDocumentsChange: (listener) => current?.onDocumentsChange(listener) ?? (() => undefined),
   };
   const host = new PluginHost({ settings, workspace });
   for (const plugin of BUILT_IN_PLUGINS) await host.add(plugin, { builtIn: true });

@@ -10,6 +10,10 @@ function setup(withEditor = true) {
     activeEditor: () =>
       withEditor ? { node, docType: "note", instance: { dispose() {}, insertText: (t) => inserted.push(t) } } : undefined,
     notify: () => undefined,
+    documents: () => [],
+    resolveLink: (link) => ({ status: "missing", name: link.name }),
+    followLink: async () => null,
+    onDocumentsChange: () => () => undefined,
   };
   const settings = new Settings();
   const host = new PluginHost({ settings, workspace });

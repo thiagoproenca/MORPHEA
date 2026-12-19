@@ -1,9 +1,12 @@
-import type { Y } from "@morphea/plugin-api";
+import type { LinkRef, Y } from "@morphea/plugin-api";
+import { WIKILINK_TYPE } from "./keys";
 
 export interface PageText {
   /** Uma linha por bloco com texto, na ordem do documento. */
   readonly lines: readonly string[];
   readonly headings: readonly string[];
+  /** Wikilinks na ordem em que aparecem. */
+  readonly links: readonly LinkRef[];
 }
 
 type XmlNode = Y.XmlElement | Y.XmlText | Y.XmlHook;
@@ -31,12 +34,18 @@ function plain(text: Y.XmlText): string {
 export function pageText(fragment: Y.XmlFragment): PageText {
   const lines: string[] = [];
   const headings: string[] = [];
+  const links: LinkRef[] = [];
   const visit = (node: XmlNode): void => {
     if (!isElement(node)) return;
     let line = "";
     for (const child of node.toArray() as XmlNode[]) {
       if (isText(child)) line += plain(child);
-      else visit(child);
+      else if (isElement(child) && child.nodeName === WIKILINK_TYPE) {
+        // O link faz parte da linha: o nome dele entra no texto da busca.
+        const link = readLink(child);
+        links.push(link);
+        line += link.name;
+      } else visit(child);
     }
     const trimmed = line.trim();
     if (trimmed === "") return;
@@ -44,5 +53,36 @@ export function pageText(fragment: Y.XmlFragment): PageText {
     if (node.nodeName === "heading") headings.push(trimmed);
   };
   for (const node of fragment.toArray() as XmlNode[]) visit(node);
-  return { lines, headings };
+  return { lines, headings, links };
+}
+
+function readLink(element: Y.XmlElement): LinkRef {
+  const target = element.getAttribute("target");
+  const name = element.getAttribute("name");
+  const label = typeof name === "string" ? name : "";
+  return typeof target === "string" && target !== "" ? { target, name: label } : { name: label };
+}
+
+/** Todos os wikilinks do fragmento, onde quer que estejam. */
+function* wikilinks(node: Y.XmlFragment | Y.XmlElement): Generator<Y.XmlElement> {
+  for (const child of node.toArray() as XmlNode[]) {
+    if (!isElement(child)) continue;
+    if (child.nodeName === WIKILINK_TYPE) yield child;
+    else yield* wikilinks(child);
+  }
+}
+
+/**
+ * Faz os links que apontam para `from` apontarem para `to`, direto no Yjs,
+ * sem abrir o editor. Numa só transação. Retorna quantos mudaram.
+ */
+export function retargetLinks(fragment: Y.XmlFragment, from: string, to: string): number {
+  const matches = [...wikilinks(fragment)].filter((el) => el.getAttribute("target") === from);
+  if (matches.length === 0) return 0;
+  const apply = () => {
+    for (const el of matches) el.setAttribute("target", to);
+  };
+  if (fragment.doc) fragment.doc.transact(apply);
+  else apply();
+  return matches.length;
 }

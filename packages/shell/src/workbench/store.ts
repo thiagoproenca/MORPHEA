@@ -6,6 +6,8 @@ export interface UiState {
   focusMode: boolean;
   /** Vista ativa no painel lateral esquerdo. */
   leftView: string;
+  /** Documento da aba ativa, para o painel direito. */
+  activeDoc: string | null;
   /** Paleta aberta: arquivos (Ctrl+P) ou comandos (Ctrl+Shift+P). */
   palette: null | { mode: "files" | "commands"; query: string };
   toasts: Toast[];
@@ -31,6 +33,8 @@ export interface ConfirmRequest {
   readonly title: string;
   readonly message: string;
   readonly confirmLabel: string;
+  /** Rótulo do botão de recusar. Padrão: "Cancelar". */
+  readonly cancelLabel?: string;
   readonly danger?: boolean;
   resolve(ok: boolean): void;
 }
@@ -46,6 +50,7 @@ export function initialUiState(): UiState {
     rightVisible: false,
     focusMode: false,
     leftView: "workbench.explorer",
+    activeDoc: null,
     palette: null,
     toasts: [],
     confirm: null,

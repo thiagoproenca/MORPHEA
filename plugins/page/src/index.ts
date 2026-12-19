@@ -1,9 +1,9 @@
 import { definePlugin, type EditorContext, type EditorInstance } from "@morphea/plugin-api";
-import { pageText } from "./content";
+import { pageText, retargetLinks } from "./content";
 import { FRAGMENT_KEY } from "./keys";
 
 export { FRAGMENT_KEY } from "./keys";
-export { pageText, type PageText } from "./content";
+export { pageText, retargetLinks, type PageText } from "./content";
 
 /**
  * O editor (BlockNote e React, perto de 1 MB) só é baixado quando a primeira
@@ -40,7 +40,7 @@ export default definePlugin({
     id: "page",
     name: "Página",
     version: "0.1.0",
-    minApiVersion: "0.1.1",
+    minApiVersion: "0.2.0",
     description: "Documentos em blocos, como no Notion: títulos, listas, tarefas, código, citações e tabelas.",
     author: "MORPHÈA",
   },
@@ -52,9 +52,10 @@ export default definePlugin({
       createLabel: "Nova página",
       mount: mountLazily,
       index: (doc) => {
-        const { lines, headings } = pageText(doc.getXmlFragment(FRAGMENT_KEY));
-        return { text: lines.join("\n"), headings };
+        const { lines, headings, links } = pageText(doc.getXmlFragment(FRAGMENT_KEY));
+        return { text: lines.join("\n"), headings, links };
       },
+      retargetLinks: (doc, from, to) => retargetLinks(doc.getXmlFragment(FRAGMENT_KEY), from, to),
     });
   },
 });
