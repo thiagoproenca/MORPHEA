@@ -42,6 +42,8 @@ export {
   SPACE_SETTINGS_PATH,
   USER_SETTINGS_PATH,
   type ParsedSettings,
+  type SettingsBackup,
+  type SettingsFileOptions,
 } from "./settings/settings-file";
 export {
   BUILT_IN_COLORS,

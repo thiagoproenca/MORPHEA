@@ -9,6 +9,8 @@ export interface App {
   readonly appearance: AppearanceController;
   readonly host: PluginHost;
   readonly platform: Platform;
+  /** Configurações do usuário no disco; fechar a janela espera as gravações dela. */
+  readonly userSettings: SettingsFile;
   /** false quando nada pode ser guardado (ex.: prévia dentro de outra página). */
   readonly canPersist: boolean;
   /** O Workbench ativo informa o editor e os avisos; antes disso, avisos vão para o console. */
@@ -20,7 +22,14 @@ export async function boot(platform: Platform): Promise<App> {
   registerAppearanceSettings(settings);
 
   const store = await platform.userStore().catch(() => null);
-  await SettingsFile.open(settings, "user", store ?? new MemorySpaceStore(), USER_SETTINGS_PATH);
+  const journal = platform.recoveryJournal;
+  const userSettings = await SettingsFile.open(
+    settings,
+    "user",
+    store ?? new MemorySpaceStore(),
+    USER_SETTINGS_PATH,
+    journal ? { backup: { journal, key: "configuracoes/usuario" } } : {},
+  );
 
   // A aparência entra antes da primeira tela, sem piscar no tema errado.
   const appearance = new AppearanceController(settings);
@@ -39,6 +48,7 @@ export async function boot(platform: Platform): Promise<App> {
     appearance,
     host,
     platform,
+    userSettings,
     canPersist: store !== null,
     bindWorkspace: (w) => {
       current = w;

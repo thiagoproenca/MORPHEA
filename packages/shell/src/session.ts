@@ -1,4 +1,4 @@
-import type { SaveEvents, SaveState, SpaceStore, SpaceTree, Unsubscribe } from "@morphea/core";
+import type { SaveEvents, SaveState, SettingsBackup, SpaceStore, SpaceTree, Unsubscribe } from "@morphea/core";
 import type { Y } from "@morphea/plugin-api";
 
 /**
@@ -19,4 +19,20 @@ export interface SpaceSession {
   onSaveState(listener: (payload: SaveEvents["save.state"]) => void): Unsubscribe;
   openDocument(id: string): Promise<{ readonly doc: Y.Doc; release(): Promise<void> }>;
   flush(): Promise<void>;
+  /**
+   * O shell registra aqui o que ele mesmo grava (o layout), para o app
+   * esperar ao fechar a janela e guardar no diário na web (ADR-025).
+   */
+  addCloseHook?(hook: CloseHook): Unsubscribe;
+  /** Cópia síncrona do layout, na web; vale mais que o arquivo enquanto existir. */
+  readonly layoutBackup?: { readonly journal: SettingsBackup; readonly key: string };
+}
+
+export interface CloseHook {
+  /** Há algo pedido e ainda não gravado. */
+  pending(): boolean;
+  /** Grava agora. */
+  flush(): Promise<void>;
+  /** Guarda agora, de forma síncrona, na cópia de segurança. */
+  journal(): void;
 }

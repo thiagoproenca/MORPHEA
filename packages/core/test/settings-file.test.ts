@@ -73,3 +73,63 @@ describe("SettingsFile", () => {
     expect(JSON.parse(text(await store.read("settings.json")) as string)["appearance.theme"]).toBe("light");
   });
 });
+
+describe("SettingsFile com cópia de segurança", () => {
+  class MemoryBackup {
+    readonly data = new Map<string, Uint8Array>();
+    read = (k: string) => this.data.get(k) ?? null;
+    write = (k: string, v: Uint8Array) => void this.data.set(k, v);
+    remove = (k: string) => void this.data.delete(k);
+  }
+  /** Gravações seguram até o teste liberar; "fechar a página" é não liberar nunca. */
+  class HeldStore extends MemorySpaceStore {
+    hold = true;
+    override async write(path: string, data: Uint8Array): Promise<void> {
+      while (this.hold) await new Promise((r) => setTimeout(r, 5));
+      await super.write(path, data);
+    }
+  }
+
+  it("a mudança vai para a cópia na hora e sai dela quando chega ao arquivo", async () => {
+    const store = new HeldStore();
+    const journal = new MemoryBackup();
+    const s = make();
+    const file = await SettingsFile.open(s, "user", store, "settings.json", { backup: { journal, key: "user" } });
+    s.set("appearance.theme", "dark", "user");
+    expect(file.pending).toBe(true);
+    expect(JSON.parse(new TextDecoder().decode(journal.read("user") as Uint8Array))).toEqual({ "appearance.theme": "dark" });
+    store.hold = false;
+    await file.idle();
+    expect(file.pending).toBe(false);
+    expect(journal.data.size).toBe(0);
+  });
+
+  it("se a página fecha antes de gravar, a cópia vale na próxima abertura e vai para o arquivo", async () => {
+    const store = new HeldStore();
+    const journal = new MemoryBackup();
+    const s = make();
+    await SettingsFile.open(s, "user", store, "settings.json", { backup: { journal, key: "user" } });
+    s.set("appearance.theme", "dark", "user"); // a gravação nunca termina: a página fechou
+
+    store.hold = false;
+    const next = make();
+    const file = await SettingsFile.open(next, "user", store, "settings.json", { backup: { journal, key: "user" } });
+    expect(next.get("appearance.theme")).toBe("dark");
+    await file.idle();
+    expect(text(await store.read("settings.json"))).toContain('"dark"');
+    expect(journal.data.size).toBe(0);
+  });
+
+  it("arquivo com erro de JSON não é sobrescrito nem pela cópia", async () => {
+    const store = new MemorySpaceStore();
+    const journal = new MemoryBackup();
+    const broken = "{ quebrado";
+    await store.write("settings.json", encode(broken));
+    journal.write("user", encode('{ "appearance.theme": "dark" }'));
+    const s = make();
+    const file = await SettingsFile.open(s, "user", store, "settings.json", { backup: { journal, key: "user" } });
+    expect(file.error).not.toBeNull();
+    expect(s.get("appearance.theme")).toBe("system");
+    expect(text(await store.read("settings.json"))).toBe(broken);
+  });
+});
