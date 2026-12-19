@@ -1,0 +1,60 @@
+import { definePlugin, type EditorContext, type EditorInstance } from "@morphea/plugin-api";
+import { pageText } from "./content";
+import { FRAGMENT_KEY } from "./keys";
+
+export { FRAGMENT_KEY } from "./keys";
+export { pageText, type PageText } from "./content";
+
+/**
+ * O editor (BlockNote e React, perto de 1 MB) só é baixado quando a primeira
+ * Página abre: o app começa mais leve. Enquanto carrega, a instância guarda
+ * os pedidos e repassa depois.
+ */
+function mountLazily(container: HTMLElement, context: EditorContext): EditorInstance {
+  let instance: EditorInstance | null = null;
+  let disposed = false;
+  let wantsFocus = false;
+  const loading = import("./editor").then(({ mountPageEditor }) => {
+    if (disposed) return;
+    instance = mountPageEditor(container, context);
+    if (wantsFocus) instance.focus?.();
+  });
+  return {
+    focus: () => {
+      if (instance) instance.focus?.();
+      else wantsFocus = true;
+    },
+    insertText: (text: string) => {
+      if (instance) instance.insertText?.(text);
+      else void loading.then(() => instance?.insertText?.(text));
+    },
+    dispose: () => {
+      disposed = true;
+      instance?.dispose();
+    },
+  };
+}
+
+export default definePlugin({
+  manifest: {
+    id: "page",
+    name: "Página",
+    version: "0.1.0",
+    minApiVersion: "0.1.1",
+    description: "Documentos em blocos, como no Notion: títulos, listas, tarefas, código, citações e tabelas.",
+    author: "MORPHÈA",
+  },
+  activate(context) {
+    context.registerDocumentType({
+      id: "page",
+      title: "Página",
+      icon: "file-text",
+      createLabel: "Nova página",
+      mount: mountLazily,
+      index: (doc) => {
+        const { lines, headings } = pageText(doc.getXmlFragment(FRAGMENT_KEY));
+        return { text: lines.join("\n"), headings };
+      },
+    });
+  },
+});

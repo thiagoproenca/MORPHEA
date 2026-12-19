@@ -15,9 +15,24 @@ export async function chooseTheme(page: Page, theme: "Claro" | "Escuro"): Promis
   await page.getByRole("button", { name: "Começar" }).click();
 }
 
-/** Cria um documento pelo Explorador e dá nome a ele. */
+/** Cria uma Página (o tipo padrão) pelo Explorador e dá nome a ela. */
 export async function newDocument(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name: "Novo documento" }).first().click();
+  await page.getByRole("button", { name: "Nova página" }).first().click();
+  await rename(page, name);
+}
+
+/** Cria uma Nota (texto puro) pelo menu de contexto do Explorador. */
+export async function newNote(page: Page, name: string): Promise<void> {
+  const tree = page.getByRole("tree", { name: /Projetos, pastas e documentos/ });
+  const box = await tree.boundingBox();
+  if (!box) throw new Error("Explorador não está visível");
+  // Clique no espaço vazio, abaixo das linhas: cria na raiz do Space.
+  await tree.click({ button: "right", position: { x: box.width / 2, y: box.height - 8 } });
+  await page.getByRole("menuitem", { name: "Nova nota" }).click();
+  await rename(page, name);
+}
+
+async function rename(page: Page, name: string): Promise<void> {
   const input = page.getByLabel("Novo nome");
   await input.fill(name);
   await input.press("Enter");

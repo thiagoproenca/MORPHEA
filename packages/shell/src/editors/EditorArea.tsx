@@ -10,6 +10,7 @@ import {
 } from "dockview-react";
 import { FileX, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { createLabel } from "../workbench/doc-types";
 import { Icon, useServices, useTree, type OpenOptions, type WorkbenchServices } from "../workbench/services";
 
 export interface DocumentPanelParams {
@@ -130,9 +131,12 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
         release = handle.release;
         instance = type.mount(container, { doc: handle.doc, node, readOnly: false, workspace });
         editors.set(props.api.id, { node, docType, instance });
-        // Editar fixa a aba provisória.
+        // Editar fixa a aba provisória. Só conta mudança feita com o foco no
+        // editor: o ajuste que um editor faz ao abrir um documento vazio, ou
+        // uma mudança vinda de outra aba, não fixa nada.
         const pin = () => {
-          if (params.current.preview) props.api.updateParameters({ docId, preview: false });
+          const focused = container.contains(container.ownerDocument.activeElement);
+          if (focused && params.current.preview) props.api.updateParameters({ docId, preview: false });
         };
         handle.doc.on("update", pin);
         unpin = () => handle.doc.off("update", pin);
@@ -232,8 +236,8 @@ function Watermark(_props: IWatermarkPanelProps): ReactElement {
     const k = keys.keybindingFor(id);
     return k ? formatKeybinding(k, isMac) : "";
   };
-  const create = (docType: string, title: string) => {
-    const node = session.tree.createDocument({ name: `${title} sem título`, docType });
+  const create = (docType: string, _title: string) => {
+    const node = session.tree.createDocument({ name: "Sem título", docType });
     services.openDocument(node.id);
   };
   return (
@@ -241,7 +245,7 @@ function Watermark(_props: IWatermarkPanelProps): ReactElement {
       <div className="flex w-72 flex-col gap-1 text-muted">
         <p className="mb-3 text-center text-title font-semibold tracking-wide text-faint">MORPHÈA</p>
         {types.map((t) => (
-          <WatermarkAction key={t.id} icon={t.icon} label={`Novo: ${t.title}`} onClick={() => create(t.id, t.title)} />
+          <WatermarkAction key={t.id} icon={t.icon} label={createLabel(t)} onClick={() => create(t.id, t.title)} />
         ))}
         <WatermarkAction icon="search" label="Abrir documento" hint={shortcut("workbench.quickOpen")} onClick={() => void host.executeCommand("workbench.quickOpen")} />
         <WatermarkAction icon="command" label="Paleta de comandos" hint={shortcut("workbench.commandPalette")} onClick={() => void host.executeCommand("workbench.commandPalette")} />
