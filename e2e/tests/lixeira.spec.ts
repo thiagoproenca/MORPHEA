@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { createSpace, editor, newDocument, openDocument, reopen, tab, treeItem, waitSaved, write } from "./helpers";
+import { createSpace, editor, newNote, openDocument, reopen, tab, treeItem, waitSaved, write } from "./helpers";
 
 /** M1 passo 1: excluir vai para a lixeira, e de lá volta com o conteúdo. */
 
 test("excluir manda para a lixeira; desfazer traz de volta", async ({ page }) => {
   await page.goto("/");
   await createSpace(page, "Faculdade");
-  await newDocument(page, "Prova 1");
+  await newNote(page, "Prova 1");
   await treeItem(page, "Prova 1").click();
   await page.keyboard.press("Delete");
   await expect(treeItem(page, "Prova 1")).toHaveCount(0);
@@ -17,7 +17,7 @@ test("excluir manda para a lixeira; desfazer traz de volta", async ({ page }) =>
 test("restaurar da lixeira devolve o documento com o texto, mesmo depois de recarregar", async ({ page }) => {
   await page.goto("/");
   await createSpace(page, "Faculdade");
-  await newDocument(page, "Prova 1");
+  await newNote(page, "Prova 1");
   await openDocument(page, "Prova 1");
   await write(page, "Prova 1", "Modelagem ER.");
   await waitSaved(page);
@@ -44,7 +44,7 @@ test("restaurar da lixeira devolve o documento com o texto, mesmo depois de reca
 test("apagar de vez pede confirmação e tira o item da lixeira", async ({ page }) => {
   await page.goto("/");
   await createSpace(page, "Faculdade");
-  await newDocument(page, "Rascunho");
+  await newNote(page, "Rascunho");
   await treeItem(page, "Rascunho").click();
   await page.keyboard.press("Delete");
   await page.getByRole("button", { name: "Lixeira" }).click();
@@ -56,7 +56,7 @@ test("apagar de vez pede confirmação e tira o item da lixeira", async ({ page 
 test("clique simples abre prévia sem tirar o foco do Explorador; editar fixa a aba", async ({ page }) => {
   await page.goto("/");
   await createSpace(page, "Faculdade");
-  await newDocument(page, "Prova 1");
+  await newNote(page, "Prova 1");
   await treeItem(page, "Prova 1").click();
   const preview = page.locator(".dv-tab [data-preview='true']", { hasText: "Prova 1" });
   await expect(preview).toBeVisible();

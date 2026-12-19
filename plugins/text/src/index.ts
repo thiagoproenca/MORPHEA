@@ -5,7 +5,8 @@ import { applyTextChange, BINDING_ORIGIN, transformIndex } from "./binding";
 export const TEXT_KEY = "text";
 
 /**
- * Tipo de documento "Texto" (M0, passo 7): texto simples, sem formatação.
+ * Tipo de documento "Nota" (id interno `text`, ADR-026): texto puro, sem
+ * formatação. Nasceu no M0 como "Texto"; só o nome exibido mudou.
  * Serve para testar o caminho inteiro (árvore, abas, salvamento, plugins)
  * antes da Nota com blocos, no M1. Continua útil depois, como no Obsidian
  * os arquivos .txt. Usa só a API pública e estilos por tokens (--mo-*).
@@ -92,17 +93,18 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
 export default definePlugin({
   manifest: {
     id: "text",
-    name: "Texto",
+    name: "Nota",
     version: "0.1.0",
-    minApiVersion: "0.1.0",
-    description: "Documentos de texto simples.",
+    minApiVersion: "0.1.1",
+    description: "Notas de texto puro, sem formatação, como os .txt do Obsidian.",
     author: "MORPHÈA",
   },
   activate(context) {
     context.registerDocumentType({
       id: "text",
-      title: "Texto",
-      icon: "file-text",
+      title: "Nota",
+      icon: "notepad-text",
+      createLabel: "Nova nota",
       mount: mountTextEditor,
       exporter: {
         extension: "txt",

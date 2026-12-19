@@ -11,6 +11,7 @@ import {
   type ReactElement,
 } from "react";
 import { ContextMenu, type MenuItem } from "../workbench/ContextMenu";
+import { createLabel, defaultDocumentType } from "../workbench/doc-types";
 import { Icon, useServices, useTree, useUi, type WorkbenchServices } from "../workbench/services";
 
 interface Row {
@@ -33,10 +34,9 @@ function visibleRows(tree: ResolvedTree, expanded: ReadonlySet<string>): Row[] {
 
 const DEFAULT_NAMES: Record<ContainerKind, string> = { folder: "Nova pasta", project: "Novo projeto" };
 
-/** Primeiro tipo de documento registrado: o padrão para "Novo documento". */
+/** Tipo criado pelo botão "Nova página" e pela página associada. */
 function defaultDocType(services: WorkbenchServices): string | undefined {
-  const types = services.host.documentTypes.all();
-  return (types.find((t) => t.id === "note") ?? types[0])?.id;
+  return defaultDocumentType(services.host)?.id;
 }
 
 export function Explorer(): ReactElement {
@@ -63,11 +63,11 @@ export function Explorer(): ReactElement {
     return node.kind === "document" ? (tree.parentOf.get(node.id) ?? null) : node.id;
   };
 
-  const create = (kind: ContainerKind | "document", parentId: ParentId = targetParent()) => {
+  const create = (kind: ContainerKind | "document", parentId: ParentId = targetParent(), type?: string) => {
     try {
       let node: TreeNode;
       if (kind === "document") {
-        const docType = defaultDocType(services);
+        const docType = type ?? defaultDocType(services);
         if (!docType) {
           ui.toast("Nenhum tipo de documento instalado", "error");
           return;
@@ -116,7 +116,9 @@ export function Explorer(): ReactElement {
     if (node) setSelected(node.id);
     const parent: ParentId = node ? (node.kind === "document" ? (tree.parentOf.get(node.id) ?? null) : node.id) : null;
     const items: MenuItem[] = [
-      { label: "Novo documento", icon: "file-plus", run: () => create("document", parent) },
+      ...services.host.documentTypes.all().map(
+        (t): MenuItem => ({ label: createLabel(t), icon: t.icon, run: () => create("document", parent, t.id) }),
+      ),
       { label: "Nova pasta", icon: "folder-plus", run: () => create("folder", parent) },
       { label: "Novo projeto", icon: "package-plus", run: () => create("project", parent) },
     ];
@@ -240,7 +242,7 @@ export function Explorer(): ReactElement {
     <div className="flex h-full flex-col">
       <div className="flex h-bar shrink-0 items-center gap-1 px-3">
         <span className="min-w-0 flex-1 truncate text-small font-semibold uppercase tracking-wide text-muted">Explorador</span>
-        <ToolbarButton label="Novo documento" onClick={() => create("document")}>
+        <ToolbarButton label="Nova página" onClick={() => create("document")}>
           <FilePlus size={16} strokeWidth={1.75} />
         </ToolbarButton>
         <ToolbarButton label="Nova pasta" onClick={() => create("folder")}>
