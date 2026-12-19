@@ -1,7 +1,7 @@
 import { TRASH_RETENTION_MS, TreeError, type ResolvedTree, type TreeNode } from "@morphea/core";
-import { RotateCcw, Trash2 } from "lucide-react";
-import type { ReactElement } from "react";
-import { Icon, useServices, useTree } from "../workbench/services";
+import { ChevronRight, RotateCcw, Trash2 } from "lucide-react";
+import { useState, type ReactElement } from "react";
+import { Icon, useServices, useTree, type WorkbenchServices } from "../workbench/services";
 
 const DAY = 24 * 60 * 60 * 1000;
 const relative = new Intl.RelativeTimeFormat("pt-BR", { numeric: "auto" });
@@ -28,6 +28,52 @@ export function originPath(tree: ResolvedTree, node: TreeNode): string {
   return names.join(" › ");
 }
 
+/** Abre um documento da lixeira só para leitura (aba provisória). */
+function openFromTrash(services: WorkbenchServices, id: string): void {
+  services.openDocument(id, { preview: true, fromTrash: true });
+}
+
+/** O que há dentro de uma pasta ou projeto da lixeira, para olhar e abrir. */
+function Inside({ parent, depth }: { parent: string; depth: number }): ReactElement {
+  const services = useServices();
+  const tree = useTree();
+  const note = tree.noteOf.get(parent);
+  const items = [...(note ? [tree.nodes.get(note)] : []), ...(tree.childrenOf.get(parent) ?? [])].filter(
+    (n): n is TreeNode => n !== undefined,
+  );
+  if (items.length === 0) {
+    return (
+      <p className="py-1 text-small text-faint" style={{ paddingLeft: `${depth * 16 + 32}px` }}>
+        Vazia
+      </p>
+    );
+  }
+  return (
+    <ul>
+      {items.map((n) => (
+        <li key={n.id}>
+          <button
+            type="button"
+            disabled={n.kind !== "document"}
+            onClick={() => openFromTrash(services, n.id)}
+            title={n.kind === "document" ? `Ler “${n.name}”` : undefined}
+            className="flex w-full items-center gap-2 rounded-control py-1 pr-2 text-left hover:bg-hover disabled:pointer-events-none"
+            style={{ paddingLeft: `${depth * 16 + 8}px` }}
+          >
+            <Icon
+              name={iconFor(n, (t) => services.host.documentTypes.get(t)?.icon)}
+              size={16}
+              className="shrink-0 text-muted"
+            />
+            <span className="truncate text-fg">{n.name}</span>
+          </button>
+          {n.kind !== "document" && <Inside parent={n.id} depth={depth + 1} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function iconFor(node: TreeNode, documentIcon: (docType: string) => string | undefined): string {
   if (node.kind === "folder") return "folder";
   if (node.kind === "project") return "package";
@@ -39,8 +85,17 @@ function iconFor(node: TreeNode, documentIcon: (docType: string) => string | und
  * Itens ficam aqui por 30 dias e são apagados ao abrir o Space depois disso.
  */
 export function Trash(): ReactElement {
-  const { session, ui, host } = useServices();
+  const services = useServices();
+  const { session, ui, host } = services;
   const tree = useTree();
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpen((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const items = tree.trash;
   const now = Date.now();
 
@@ -59,8 +114,7 @@ export function Trash(): ReactElement {
         }
       }
       const outer = restored[0];
-      const extra =
-        outer && outer.id !== node.id ? ` junto com “${outer.name}”, que também estava na lixeira` : "";
+      const extra = outer && outer.id !== node.id ? ` junto com “${outer.name}”, que também estava na lixeira` : "";
       ui.toast(`“${node.name}” foi restaurado${extra}`);
     } catch (error) {
       report(error);
@@ -125,41 +179,58 @@ export function Trash(): ReactElement {
             const at = node.trashedAt ?? now;
             const left = daysLeft(at, now);
             return (
-              <li key={node.id} className="group flex items-start gap-2 rounded-control px-2 py-1.5 hover:bg-hover">
-                <Icon
-                  name={iconFor(node, (t) => host.documentTypes.get(t)?.icon)}
-                  size={16}
-                  className="mt-0.5 shrink-0 text-muted"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-fg" title={node.name}>
-                    {node.name}
-                  </p>
-                  <p className="truncate text-small text-faint" title={path || "Raiz do Space"}>
-                    {path || "Raiz do Space"} · {trashedAgo(at, now)}
-                    {left <= 7 ? ` · some em ${left} ${left === 1 ? "dia" : "dias"}` : ""}
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-0.5">
+              <li key={node.id}>
+                <div className="group flex items-start gap-2 rounded-control px-2 py-1.5 hover:bg-hover">
                   <button
                     type="button"
-                    title="Restaurar"
-                    aria-label={`Restaurar “${node.name}”`}
-                    onClick={() => restore(node)}
-                    className="flex h-6 w-6 items-center justify-center rounded-control text-muted hover:bg-active hover:text-fg"
+                    onClick={() => (node.kind === "document" ? openFromTrash(services, node.id) : toggle(node.id))}
+                    aria-expanded={node.kind === "document" ? undefined : open.has(node.id)}
+                    title={node.kind === "document" ? `Ler “${node.name}”` : `Ver o que há em “${node.name}”`}
+                    className="flex min-w-0 flex-1 items-start gap-2 text-left"
                   >
-                    <RotateCcw size={14} />
+                    <Icon
+                      name={iconFor(node, (t) => host.documentTypes.get(t)?.icon)}
+                      size={16}
+                      className="mt-0.5 shrink-0 text-muted"
+                    />
+                    <span className="block min-w-0 flex-1">
+                      <span className="flex items-center gap-1 truncate text-fg" title={node.name}>
+                        <span className="truncate">{node.name}</span>
+                        {node.kind !== "document" && (
+                          <ChevronRight
+                            size={14}
+                            className={`shrink-0 text-faint transition-transform ${open.has(node.id) ? "rotate-90" : ""}`}
+                          />
+                        )}
+                      </span>
+                      <span className="block truncate text-small text-faint" title={path || "Raiz do Space"}>
+                        {path || "Raiz do Space"} · {trashedAgo(at, now)}
+                        {left <= 7 ? ` · some em ${left} ${left === 1 ? "dia" : "dias"}` : ""}
+                      </span>
+                    </span>
                   </button>
-                  <button
-                    type="button"
-                    title="Apagar de vez"
-                    aria-label={`Apagar “${node.name}” de vez`}
-                    onClick={() => void purge(node)}
-                    className="flex h-6 w-6 items-center justify-center rounded-control text-muted hover:bg-active hover:text-danger"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  <div className="flex shrink-0 gap-0.5">
+                    <button
+                      type="button"
+                      title="Restaurar"
+                      aria-label={`Restaurar “${node.name}”`}
+                      onClick={() => restore(node)}
+                      className="flex h-6 w-6 items-center justify-center rounded-control text-muted hover:bg-active hover:text-fg"
+                    >
+                      <RotateCcw size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      title="Apagar de vez"
+                      aria-label={`Apagar “${node.name}” de vez`}
+                      onClick={() => void purge(node)}
+                      className="flex h-6 w-6 items-center justify-center rounded-control text-muted hover:bg-active hover:text-danger"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
                 </div>
+                {node.kind !== "document" && open.has(node.id) && <Inside parent={node.id} depth={1} />}
               </li>
             );
           })}

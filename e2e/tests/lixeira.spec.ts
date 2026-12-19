@@ -66,3 +66,34 @@ test("clique simples abre prévia sem tirar o foco do Explorador; editar fixa a 
   await expect(preview).toHaveCount(0);
   await expect(tab(page, "Prova 1")).toBeVisible();
 });
+
+test("o conteúdo da lixeira pode ser lido, sem editar, e restaurado pela faixa", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await page.getByRole("button", { name: "Nova pasta" }).first().click();
+  await page.getByLabel("Novo nome").fill("Provas");
+  await page.getByLabel("Novo nome").press("Enter");
+  await treeItem(page, "Provas").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Nova nota" }).click();
+  await page.getByLabel("Novo nome").fill("P1");
+  await page.getByLabel("Novo nome").press("Enter");
+  await openDocument(page, "P1");
+  await write(page, "P1", "Modelagem ER.");
+  await waitSaved(page);
+  await treeItem(page, "Provas").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Mover para a lixeira" }).click();
+
+  await page.getByRole("button", { name: "Lixeira" }).click();
+  const lixeira = page.getByRole("list", { name: "Itens na lixeira" });
+  await lixeira.getByRole("button", { name: /Provas/ }).first().click(); // abre a pasta
+  await lixeira.getByRole("button", { name: "P1" }).click();
+  await expect(page.getByText("Este documento está na lixeira")).toBeVisible();
+  await expect(editor(page, "P1")).toHaveValue("Modelagem ER.");
+  await expect(editor(page, "P1")).not.toBeEditable();
+
+  await page.getByRole("main").getByRole("button", { name: "Restaurar" }).click();
+  await expect(page.getByText("Este documento está na lixeira")).toHaveCount(0);
+  await expect(editor(page, "P1")).toBeEditable();
+  await page.getByRole("button", { name: "Explorador" }).click();
+  await expect(treeItem(page, "Provas")).toBeVisible();
+});

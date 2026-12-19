@@ -17,6 +17,8 @@ export interface DocumentPanelParams {
   docId: string;
   /** Aba provisória, em itálico (Comportamentos: aba de pré-visualização). */
   preview?: boolean;
+  /** Aberta pela Lixeira: pode mostrar um documento excluído, só para leitura. */
+  fromTrash?: boolean;
 }
 
 const THEME: DockviewTheme = { name: "morphea", className: "dockview-theme-morphea" };
@@ -51,7 +53,11 @@ export function openDocumentIn(services: WorkbenchServices, docId: string, optio
     component: "document",
     tabComponent: "document",
     title: node.name,
-    params: { docId, preview: options.preview === true } satisfies DocumentPanelParams,
+    params: {
+      docId,
+      preview: options.preview === true,
+      ...(options.fromTrash ? { fromTrash: true } : {}),
+    } satisfies DocumentPanelParams,
     ...(options.split && reference ? { position: { referencePanel: reference.id, direction: "right" as const } } : {}),
   });
   // Em tela estreita, o painel lateral é uma gaveta: fecha ao abrir um documento.
@@ -62,13 +68,16 @@ export function EditorArea(props: { onReady(api: DockviewApi): void }): ReactEle
   const services = useServices();
   const tree = useTree();
 
-  // Documento excluído ou na lixeira: a aba dele fecha.
+  // Documento apagado de vez, ou que foi para a lixeira: a aba fecha. Só as
+  // abas abertas pela própria Lixeira continuam, para ler o conteúdo.
   useEffect(() => {
     const api = services.dock.api;
     if (!api) return;
     for (const panel of [...api.panels]) {
-      const docId = (panel.params as DocumentPanelParams | undefined)?.docId;
-      if (docId && (!tree.nodes.has(docId) || tree.trashed.has(docId))) panel.api.close();
+      const params = panel.params as DocumentPanelParams | undefined;
+      const docId = params?.docId;
+      if (!docId) continue;
+      if (!tree.nodes.has(docId) || (tree.trashed.has(docId) && !params.fromTrash)) panel.api.close();
     }
   }, [tree, services.dock.api]);
 
@@ -93,6 +102,8 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
   const { docId } = props.params;
   const tree = useTree();
   const node = tree.nodes.get(docId);
+  // Na lixeira, o documento só pode ser lido; restaurado, volta a ser editável.
+  const trashed = tree.trashed.has(docId);
   const containerRef = useRef<HTMLDivElement>(null);
   // `props.api.getParameters()` volta vazio dentro do painel no dockview 8:
   // os parâmetros atuais ficam aqui, atualizados a cada mudança.
@@ -129,7 +140,7 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
           return;
         }
         release = handle.release;
-        instance = type.mount(container, { doc: handle.doc, node, readOnly: false, workspace });
+        instance = type.mount(container, { doc: handle.doc, node, readOnly: trashed, workspace });
         editors.set(props.api.id, { node, docType, instance });
         // Editar fixa a aba provisória. Só conta mudança feita com o foco no
         // editor: o ajuste que um editor faz ao abrir um documento vazio, ou
@@ -164,14 +175,15 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
     };
     // O editor só é remontado se o documento ou o tipo mudarem; renomear não remonta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, type, session]);
+  }, [docId, type, session, trashed]);
 
   if (!node) {
     return <Message icon={<FileX size={28} />} title="Documento excluído" />;
   }
   return (
-    <div className="relative h-full overflow-hidden bg-editor">
-      <div ref={containerRef} className="h-full" />
+    <div className="relative flex h-full flex-col overflow-hidden bg-editor">
+      {trashed && <TrashBanner docId={docId} />}
+      <div ref={containerRef} className="min-h-0 flex-1" />
       {state === "no-editor" && (
         <Message
           icon={<Icon name="puzzle" size={28} />}
@@ -180,6 +192,34 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
         />
       )}
       {state === "error" && <Message icon={<FileX size={28} />} title="Não foi possível abrir este documento" detail="O arquivo do documento pode estar corrompido. Ele não foi alterado." />}
+    </div>
+  );
+}
+
+/** Faixa no topo de um documento aberto pela Lixeira. */
+function TrashBanner({ docId }: { docId: string }): ReactElement {
+  const { session, ui } = useServices();
+  const restore = () => {
+    const root = session.tree.trashRootOf(docId);
+    if (!root) return;
+    try {
+      session.tree.restore(root.id);
+      ui.toast(root.id === docId ? "Documento restaurado" : `“${root.name}” foi restaurado, com este documento`);
+    } catch (error) {
+      ui.toast(error instanceof Error ? error.message : "Não foi possível restaurar", "error");
+    }
+  };
+  return (
+    <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-panel px-4 py-2 text-muted">
+      <Icon name="trash" size={16} className="shrink-0" />
+      <span className="flex-1">Este documento está na lixeira. Só é possível ler; restaure para editar.</span>
+      <button
+        type="button"
+        onClick={restore}
+        className="shrink-0 rounded-control px-2 py-1 font-medium text-accent hover:bg-hover"
+      >
+        Restaurar
+      </button>
     </div>
   );
 }

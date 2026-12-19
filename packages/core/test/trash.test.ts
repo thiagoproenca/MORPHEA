@@ -166,3 +166,14 @@ describe("Lixeira: leitura da árvore", () => {
     expect(resolved.trashed.has("velha")).toBe(true);
   });
 });
+
+describe("Lixeira: de onde vem o item", () => {
+  it("acha o item excluído que deixa um documento na lixeira", () => {
+    const { tree, provas, p1, ideias } = sample();
+    expect(tree.trashRootOf(p1.id)).toBeUndefined();
+    tree.moveToTrash(provas.id);
+    expect(tree.trashRootOf(p1.id)?.id).toBe(provas.id);
+    expect(tree.trashRootOf(provas.id)?.id).toBe(provas.id);
+    expect(tree.trashRootOf(ideias.id)).toBeUndefined();
+  });
+});

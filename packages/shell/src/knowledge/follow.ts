@@ -44,7 +44,7 @@ export async function followLink(
   });
   if (restore) {
     try {
-      const root = trashRoot(services, trashedId);
+      const root = session.tree.trashRootOf(trashedId)?.id ?? trashedId;
       const restored = session.tree.restore(root);
       const outer = restored[0];
       if (outer && outer.id !== trashedId) ui.toast(`“${outer.name}” também saiu da lixeira`);
@@ -78,17 +78,6 @@ export async function followLink(
   }
   services.openDocument(created);
   return created;
-}
-
-/** O item excluído que contém o documento (ele mesmo ou uma pasta acima). */
-function trashRoot(services: WorkbenchServices, id: NodeId): NodeId {
-  const tree = services.session.tree.resolved();
-  let current: NodeId | null = id;
-  while (current !== null) {
-    if (tree.nodes.get(current)?.trashedAt !== undefined) return current;
-    current = tree.parentOf.get(current) ?? null;
-  }
-  return id;
 }
 
 function createPage(services: WorkbenchServices, name: string, from: TreeNode): string | null {
