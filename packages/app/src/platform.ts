@@ -1,0 +1,56 @@
+import type { SpaceStore, Unsubscribe } from "@morphea/core";
+
+/** Onde fica um Space: a pasta do disco ou o armazenamento do navegador. */
+export type SpaceKind = "disk" | "browser";
+
+/** Um Space que o app sabe abrir: os arquivos dele e como lembrar dele depois. */
+export interface SpaceLocation {
+  readonly files: SpaceStore;
+  /** Nome da pasta; vale enquanto o Space não tiver nome próprio. */
+  readonly folderName: string;
+  readonly kind: SpaceKind;
+  /** Põe o Space na lista de recentes. */
+  remember(spaceId: string, name: string): Promise<void>;
+}
+
+export interface RecentSpace {
+  readonly key: string;
+  readonly name: string;
+  readonly kind: SpaceKind;
+  /** Texto extra na lista, como o caminho da pasta no desktop. */
+  readonly detail?: string;
+}
+
+/**
+ * O que muda entre a versão web e o desktop. O resto do app (escolha de Space,
+ * Workbench, plugins, configurações) é o mesmo nos dois.
+ */
+export interface Platform {
+  readonly id: "web" | "desktop";
+  /** Pasta das configurações do usuário; `null` quando nada pode ser guardado. */
+  userStore(): Promise<SpaceStore | null>;
+  /** Atalhos trocados nesta plataforma (na web, os que o navegador reserva). */
+  readonly keybindingOverrides?: Readonly<Record<string, string | null>>;
+  /** Escolher uma pasta do disco como Space; `null` onde não existe. */
+  readonly pickFolder: (() => Promise<SpaceLocation | null>) | null;
+  /** Criar um Space no armazenamento do navegador; `null` onde não existe. */
+  readonly createInBrowser: ((name: string) => Promise<SpaceLocation>) | null;
+  /** Pergunta de sim ou não; no desktop, a caixa de diálogo do sistema. */
+  confirm(message: string): Promise<boolean>;
+  recent(): Promise<RecentSpace[]>;
+  /** Abre um recente. `null` se a pasta sumiu ou o usuário não deu acesso. */
+  reopen(recent: RecentSpace): Promise<SpaceLocation | null>;
+  forget(key: string): Promise<void>;
+  /**
+   * Protege o fechamento da janela. No desktop, fechar espera `flush`; na web
+   * o navegador não espera uma gravação, então começa a gravar e pede
+   * confirmação para sair quando há algo pendente.
+   */
+  onClose(guard: CloseGuard): Unsubscribe;
+}
+
+export interface CloseGuard {
+  /** true se há edições ainda não gravadas. */
+  hasUnsaved(): boolean;
+  flush(): Promise<void>;
+}

@@ -1,8 +1,2 @@
 @import "tailwindcss";
-@import "@morphea/shell/theme.css";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/jetbrains-mono";
-
-/* O Tailwind procura classes no shell e no app. */
-@source "../../../packages/shell/src";
-@source "./";
+@import "@morphea/app/styles.css";

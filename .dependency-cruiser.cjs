@@ -10,7 +10,8 @@
  *   store-*     -> só depende do core
  *   store-yjs   -> o formato do Space; único pacote do núcleo de dados que importa yjs
  *   shell       -> nunca importa módulos nem adaptadores de armazenamento
- *   apps/*      -> montam tudo; podem importar qualquer pacote
+ *   app         -> o app sem plataforma; não conhece armazenamento de bytes nem Tauri
+ *   apps/*      -> entregam a plataforma (web ou desktop) e chamam o app
  */
 module.exports = {
   forbidden: [
@@ -65,6 +66,13 @@ module.exports = {
       to: { path: "^packages/", pathNot: "^packages/plugin-api/" },
     },
     {
+      name: "app-sem-plataforma",
+      comment: "O pacote app serve à web e ao desktop: o que muda entre eles chega pela interface Platform (ADR-023).",
+      severity: "error",
+      from: { path: "^packages/app/" },
+      to: { path: ["^packages/store-(web|fs)/", "^@morphea/store-(web|fs)$", "node_modules/@tauri-apps/", "^@tauri-apps/"] },
+    },
+    {
       name: "armazenamento-so-core",
       comment: "Adaptadores de armazenamento conhecem o core e mais nada.",
       severity: "error",
@@ -82,7 +90,7 @@ module.exports = {
   options: {
     // Não segue o que está em node_modules, mas mantém os imports visíveis para as regras.
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "(^|/)dist/" },
+    exclude: { path: "(^|/)(dist|target|gen)/" },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "tsconfig.base.json" },
     enhancedResolveOptions: {

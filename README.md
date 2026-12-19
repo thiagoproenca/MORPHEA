@@ -18,12 +18,24 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 | 5 | API de plugins (registros) e plugin de exemplo | Feito |
 | 6 | Shell: dockview, Task Bar, painel lateral, Information Bar, paleta | Feito |
 | 7 | Tipo de documento provisório "texto simples" | Feito |
-| 8 | App desktop com Tauri e adaptador `store-fs` | Próximo |
-| 9 | Testes do portão com Playwright | — |
+| 8 | App desktop com Tauri e adaptador `store-fs` | Feito |
+| 9 | Testes do portão com Playwright | Próximo |
 
 ## Versão web
 
 A cada merge no `master`, a versão web é publicada em **https://thiagoproenca.github.io/MORPHEA/** (workflow `pages.yml`).
+
+## App desktop (Windows)
+
+A cada merge no `master` e a cada PR que mexe no app, o workflow `desktop.yml` gera o instalador do Windows. Para baixar:
+
+1. Abra a aba **Actions** do repositório e clique na execução mais recente de **App desktop (Windows)**.
+2. No fim da página, em **Artifacts**, baixe **MORPHEA-instalador-windows** (um .zip com o instalador `.exe`).
+3. Rode o instalador. O app ainda não tem assinatura digital, então o Windows SmartScreen avisa "O Windows protegeu o computador": clique em **Mais informações › Executar assim mesmo**.
+
+No desktop, cada Space é uma pasta do disco, escolhida no seletor do Windows. As configurações e a lista de recentes ficam em `%APPDATA%\io.github.thiagoproenca.morphea`. O app abre uma janela só; abrir de novo traz a mesma janela para a frente, para duas janelas não gravarem na mesma pasta.
+
+Para desenvolver o desktop: Rust e, no Windows, as ferramentas de build do Visual Studio; depois `pnpm dev:desktop`.
 
 ## Como rodar
 
@@ -50,14 +62,16 @@ packages/
   core/         modelo de domínio, sem dependências de interface ou armazenamento
   plugin-api/   API pública de plugins (também usada por Nota, Canvas e Grafo)
   shell/        janela: layout, abas, painéis, paleta, temas
+  app/          o app sem plataforma: inicialização, escolha de Space, Workbench
   store-yjs/    formato do Space em Yjs e salvamento automático (único pacote com yjs)
   store-web/    bytes do Space no navegador
-  store-fs/     bytes do Space no desktop
+  store-fs/     bytes do Space no disco (desktop)
 plugins/
   text/         tipo de documento "Texto" (texto simples sobre Y.Text)
   today/        plugin de exemplo: "Inserir data de hoje"
 apps/
-  web/          versão web (Vite + React): escolhe o Space e monta o shell
+  web/          versão web: entrega a plataforma do navegador ao app
+  desktop/      app desktop (Tauri 2): entrega a plataforma do disco ao app
 ```
 
 ## Regras de arquitetura
@@ -72,6 +86,7 @@ As regras abaixo são verificadas por `pnpm lint:boundaries` (dependency-cruiser
 - Só o `store-yjs` importa `yjs`; `core`, `plugin-api`, `shell`, `store-web` e `store-fs` não o conhecem.
 - O `shell` nunca importa módulos nem armazenamento: recebe tudo pelos registros.
 - Plugins (`plugins/*`) só usam a `plugin-api`.
+- O pacote `app` não conhece armazenamento de bytes nem Tauri: a web e o desktop entregam isso pela interface `Platform`.
 - Sem dependências circulares.
 
 ## Árvore do Space

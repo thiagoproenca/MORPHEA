@@ -1,34 +1,17 @@
-import {
-  loadCssSnippets,
-  MemorySpaceStore,
-  SettingsFile,
-  SPACE_SETTINGS_PATH,
-  ulid,
-  type SpaceStore,
-} from "@morphea/core";
-import type { SpaceSession } from "@morphea/shell";
-import {
-  BrowserSpaceStore,
-  openBrowserStorageFolder,
-  pickSpaceFolder,
-  requestPersistentStorage,
-  requestWriteAccess,
-  SpaceFolderRegistry,
-  type RememberedFolder,
-} from "@morphea/store-web";
+import { loadCssSnippets, MemorySpaceStore, SettingsFile, SPACE_SETTINGS_PATH, type SpaceStore } from "@morphea/core";
 import { TEXT_KEY } from "@morphea/plugin-text";
+import type { SpaceSession } from "@morphea/shell";
 import { openSpace, SpaceError, type YjsSpace } from "@morphea/store-yjs";
 import type { App } from "./boot";
 import { seedDemo } from "./demo";
+import type { SpaceLocation } from "./platform";
 
 /** Um Space aberto: a sessão para o shell e o que é preciso para fechá-lo. */
 export interface OpenSpace {
   readonly session: SpaceSession;
-  readonly kind: "disk" | "browser" | "demo";
+  readonly kind: SpaceLocation["kind"] | "demo";
   close(): Promise<void>;
 }
-
-export const registry = new SpaceFolderRegistry();
 
 function sessionFrom(space: YjsSpace, files: SpaceStore, folderName: string): SpaceSession {
   return {
@@ -77,51 +60,30 @@ async function attach(app: App, space: YjsSpace, files: SpaceStore, folderName: 
 }
 
 /**
- * Abre uma pasta do disco (Chrome e Edge). Se a pasta ainda não é um Space,
- * `confirmCreate` decide se ela vira um. Devolve `null` se o usuário desistir.
+ * Abre o Space de uma pasta. Se ela ainda não é um Space, `confirmCreate`
+ * decide se vira um; devolve `null` se o usuário desistir. Uma pasta com
+ * `space.yjs` ilegível nunca é recriada: o erro sobe.
  */
-export async function openDiskFolder(app: App, confirmCreate: (name: string) => Promise<boolean>): Promise<OpenSpace | null> {
-  const handle = await pickSpaceFolder();
-  if (!handle) return null;
-  return openHandle(app, handle, "disk", confirmCreate);
-}
-
-/** Reabre um Space recente. No disco, pede de novo a permissão de escrita (precisa de um clique). */
-export async function reopen(app: App, folder: RememberedFolder): Promise<OpenSpace | null> {
-  if ((await requestWriteAccess(folder.handle)) !== "granted") return null;
-  return openHandle(app, folder.handle, folder.kind, async () => false);
-}
-
-async function openHandle(
+export async function openLocation(
   app: App,
-  handle: FileSystemDirectoryHandle,
-  kind: "disk" | "browser",
+  location: SpaceLocation,
   confirmCreate: (name: string) => Promise<boolean>,
+  identity?: { name: string },
 ): Promise<OpenSpace | null> {
-  const files = new BrowserSpaceStore(handle);
   let space: YjsSpace;
   try {
-    space = await openSpace(files);
+    space = await openSpace(location.files);
   } catch (error) {
     if (!(error instanceof SpaceError && error.code === "not-found")) throw error;
-    if (!(await confirmCreate(handle.name))) return null;
-    space = await openSpace(files, { create: true });
+    if (!identity && !(await confirmCreate(location.folderName))) return null;
+    space = await openSpace(location.files, { create: true });
+    if (identity) {
+      space.setIdentity(identity);
+      await space.flush();
+    }
   }
-  await registry.remember(space.id, handle, { name: space.name ?? handle.name, kind });
-  return attach(app, space, files, handle.name, kind);
-}
-
-/** Cria um Space novo no armazenamento do navegador (qualquer navegador). */
-export async function createBrowserSpace(app: App, name: string): Promise<OpenSpace> {
-  void requestPersistentStorage();
-  const key = ulid();
-  const handle = await openBrowserStorageFolder(key);
-  const files = new BrowserSpaceStore(handle);
-  const space = await openSpace(files, { create: true, tree: { newId: ulid } });
-  space.setIdentity({ name });
-  await space.flush();
-  await registry.remember(space.id, handle, { name, kind: "browser" });
-  return attach(app, space, files, name, "browser");
+  await location.remember(space.id, space.name ?? location.folderName);
+  return attach(app, space, location.files, location.folderName, location.kind);
 }
 
 /** Demonstração em memória: nada é salvo; serve para conhecer a interface. */

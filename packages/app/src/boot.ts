@@ -1,42 +1,25 @@
-import {
-  MemorySpaceStore,
-  registerAppearanceSettings,
-  Settings,
-  SettingsFile,
-  USER_SETTINGS_PATH,
-  type SpaceStore,
-} from "@morphea/core";
+import { MemorySpaceStore, registerAppearanceSettings, Settings, SettingsFile, USER_SETTINGS_PATH } from "@morphea/core";
 import { PluginHost, type Workspace } from "@morphea/plugin-api";
 import { AppearanceController } from "@morphea/shell";
-import { BrowserSpaceStore } from "@morphea/store-web";
+import type { Platform } from "./platform";
 import { BUILT_IN_PLUGINS } from "./plugins";
 
 export interface App {
   readonly settings: Settings;
   readonly appearance: AppearanceController;
   readonly host: PluginHost;
-  /** Onde ficam as configurações do usuário; `null` quando o navegador não guarda nada. */
-  readonly userStorage: "browser" | null;
+  readonly platform: Platform;
+  /** false quando nada pode ser guardado (ex.: prévia dentro de outra página). */
+  readonly canPersist: boolean;
   /** O Workbench ativo informa o editor e os avisos; antes disso, avisos vão para o console. */
   bindWorkspace(workspace: Workspace | null): void;
 }
 
-/** Pasta das configurações do usuário no armazenamento privado do navegador. */
-async function userStore(): Promise<SpaceStore | null> {
-  try {
-    const root = await navigator.storage.getDirectory();
-    return new BrowserSpaceStore(await root.getDirectoryHandle("morphea-user", { create: true }));
-  } catch {
-    // Prévia em iframe, navegação privada antiga: segue sem guardar configurações.
-    return null;
-  }
-}
-
-export async function boot(): Promise<App> {
+export async function boot(platform: Platform): Promise<App> {
   const settings = new Settings();
   registerAppearanceSettings(settings);
 
-  const store = await userStore();
+  const store = await platform.userStore().catch(() => null);
   await SettingsFile.open(settings, "user", store ?? new MemorySpaceStore(), USER_SETTINGS_PATH);
 
   // A aparência entra antes da primeira tela, sem piscar no tema errado.
@@ -55,7 +38,8 @@ export async function boot(): Promise<App> {
     settings,
     appearance,
     host,
-    userStorage: store ? "browser" : null,
+    platform,
+    canPersist: store !== null,
     bindWorkspace: (w) => {
       current = w;
     },
