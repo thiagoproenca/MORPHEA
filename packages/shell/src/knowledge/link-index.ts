@@ -1,4 +1,4 @@
-import type { NodeId, ResolvedTree, Unsubscribe } from "@morphea/core";
+import { isLinkValue, type LinkValue, type NodeId, type ResolvedTree, type Unsubscribe } from "@morphea/core";
 import type { LinkRef, PluginHost, Y } from "@morphea/plugin-api";
 import type { SpaceSession } from "../session";
 import { normalizeName, resolveLink } from "./links";
@@ -103,25 +103,34 @@ export class LinkIndex {
     return this.entries.get(id) ?? [];
   }
 
-  /** Documentos fora da lixeira que apontam para `target`, sem contar ele mesmo. */
+  /**
+   * Itens fora da lixeira que apontam para `target`, sem contar ele mesmo:
+   * documentos pelo conteúdo e qualquer item por propriedades de link.
+   */
   backlinks(target: NodeId, tree: ResolvedTree = this.session.tree.resolved()): Backlink[] {
-    const out: Backlink[] = [];
-    for (const [source, links] of this.entries) {
+    const counts = new Map<NodeId, number>();
+    for (const [source, links] of this.allLinks()) {
       if (source === target || tree.trashed.has(source) || !tree.nodes.has(source)) continue;
       const count = links.filter((l) => resolveLink(tree, l).id === target).length;
-      if (count > 0) out.push({ source, count });
+      if (count > 0) counts.set(source, (counts.get(source) ?? 0) + count);
     }
-    return out;
+    return [...counts].map(([source, count]) => ({ source, count }));
   }
 
   /** Links que guardam o ID `target` (não os que valem só pelo nome). */
   explicitLinksTo(target: NodeId): Backlink[] {
-    const out: Backlink[] = [];
-    for (const [source, links] of this.entries) {
+    const counts = new Map<NodeId, number>();
+    for (const [source, links] of this.allLinks()) {
       const count = links.filter((l) => l.target === target).length;
-      if (count > 0) out.push({ source, count });
+      if (count > 0) counts.set(source, (counts.get(source) ?? 0) + count);
     }
-    return out;
+    return [...counts].map(([source, count]) => ({ source, count }));
+  }
+
+  /** Links do conteúdo dos documentos e das propriedades de link de qualquer item. */
+  private *allLinks(): Generator<[NodeId, readonly LinkRef[]]> {
+    yield* this.entries;
+    for (const [source, links] of propertyLinks(this.session.tree)) yield [source, links];
   }
 
   /** Relê um documento direto do Y.Doc (o editor dele está aberto). */
@@ -204,6 +213,19 @@ export class LinkIndex {
     }
     let links = 0;
     let documents = 0;
+    // Propriedades de link pendentes com o nome antigo passam a guardar o ID.
+    const tree2 = this.session.tree;
+    for (const node of tree.nodes.values()) {
+      let touched = false;
+      for (const [name, value] of Object.entries(node.properties ?? {})) {
+        if (tree2.propertyType(name) !== "link" || !isLinkValue(value) || value.target) continue;
+        if (normalizeName(value.name) !== old) continue;
+        tree2.setProperty(node.id, name, { target: rename.id, name: rename.to });
+        links++;
+        touched = true;
+      }
+      if (touched) documents++;
+    }
     for (const [source, refs] of [...this.entries]) {
       if (!refs.some((l) => !l.target && normalizeName(l.name) === old)) continue;
       const node = this.session.tree.get(source);
@@ -228,6 +250,25 @@ export class LinkIndex {
     this.version++;
     for (const l of [...this.listeners]) l();
   }
+}
+
+/** Propriedades do tipo link de cada item, como `LinkRef`. */
+export function propertyLinks(tree: {
+  resolved(): ResolvedTree;
+  propertyType(name: string): string | undefined;
+}): Map<NodeId, LinkRef[]> {
+  const out = new Map<NodeId, LinkRef[]>();
+  for (const node of tree.resolved().nodes.values()) {
+    for (const [name, value] of Object.entries(node.properties ?? {})) {
+      if (tree.propertyType(name) !== "link" || !isLinkValue(value)) continue;
+      const link: LinkValue = value;
+      if (!link.target && link.name.trim() === "") continue;
+      const list = out.get(node.id) ?? [];
+      list.push(link.target ? { target: link.target, name: link.name } : { name: link.name });
+      out.set(node.id, list);
+    }
+  }
+  return out;
 }
 
 function sameLinks(a: readonly LinkRef[] | undefined, b: readonly LinkRef[]): boolean {

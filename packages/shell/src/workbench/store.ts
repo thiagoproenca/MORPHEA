@@ -8,6 +8,8 @@ export interface UiState {
   leftView: string;
   /** Documento da aba ativa, para o painel direito. */
   activeDoc: string | null;
+  /** Painel de Metadados recolhido (vale para todas as abas). */
+  metadataCollapsed: boolean;
   /** Paleta aberta: arquivos (Ctrl+P) ou comandos (Ctrl+Shift+P). */
   palette: null | { mode: "files" | "commands"; query: string };
   toasts: Toast[];
@@ -51,6 +53,7 @@ export function initialUiState(): UiState {
     focusMode: false,
     leftView: "workbench.explorer",
     activeDoc: null,
+    metadataCollapsed: false,
     palette: null,
     toasts: [],
     confirm: null,

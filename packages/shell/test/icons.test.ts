@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { icons } from "lucide-react";
 import { describe, expect, it } from "vitest";
+import { TYPE_ICONS } from "../src/metadata/Metadata";
 
 /** Arquivos de código do app que passam ícones por nome ("file-text"). */
 function sources(dir: string): string[] {
@@ -24,6 +25,7 @@ describe("ícones por nome", () => {
       const text = readFileSync(file, "utf8");
       for (const m of text.matchAll(/\bicon: "([a-z0-9-]+)"|<Icon name="([a-z0-9-]+)"/g)) names.add((m[1] ?? m[2]) as string);
     }
+    for (const name of Object.values(TYPE_ICONS)) names.add(name);
     expect(names.size).toBeGreaterThan(10);
     const pascal = (n: string) => n.replace(/(^|-)([a-z0-9])/g, (_m, _d, c: string) => c.toUpperCase());
     const missing = [...names].filter((n) => !(pascal(n) in icons));

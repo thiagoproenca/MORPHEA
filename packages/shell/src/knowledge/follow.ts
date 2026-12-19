@@ -1,4 +1,4 @@
-import { TreeError, type NodeId, type TreeNode } from "@morphea/core";
+import { isLinkValue, TreeError, type NodeId, type TreeNode } from "@morphea/core";
 import type { LinkRef } from "@morphea/plugin-api";
 import { defaultDocumentType } from "../workbench/doc-types";
 import type { WorkbenchServices } from "../workbench/services";
@@ -101,6 +101,14 @@ function createPage(services: WorkbenchServices, name: string, from: TreeNode): 
 async function retargetAll(services: WorkbenchServices, index: LinkIndex, from: NodeId, to: NodeId): Promise<void> {
   const { session, host } = services;
   let changed = 0;
+  // Propriedades de link (Metadados) que guardam o ID da excluída.
+  for (const node of session.tree.resolved().nodes.values()) {
+    for (const [name, value] of Object.entries(node.properties ?? {})) {
+      if (session.tree.propertyType(name) !== "link" || !isLinkValue(value) || value.target !== from) continue;
+      session.tree.setProperty(node.id, name, { target: to, name: session.tree.get(to)?.name ?? value.name });
+      changed++;
+    }
+  }
   for (const { source } of index.explicitLinksTo(from)) {
     const node = session.tree.get(source);
     const type = host.documentTypes.get(node?.docType ?? "");

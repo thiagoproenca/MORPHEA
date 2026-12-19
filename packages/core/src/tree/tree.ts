@@ -1,6 +1,14 @@
 import { EventBus } from "../events";
 import { ulid } from "../ids";
 import { keyBetween } from "../order";
+import {
+  isPropertyValue,
+  MAX_PROPERTY_NAME_LENGTH,
+  sameValue,
+  typeOfValue,
+  type PropertyType,
+  type PropertyValue,
+} from "../properties/types";
 import { TreeError } from "./errors";
 import { resolveTree, type Repair, type ResolvedTree } from "./resolve";
 import type { TreeStore } from "./store";
@@ -45,6 +53,16 @@ export interface AttachNoteInput {
   /** Nome da nota nova, quando `documentId` não é informado. */
   name?: string;
   docType?: string;
+}
+
+function validatePropertyName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) throw new TreeError("invalid-property", "O nome da propriedade não pode ficar vazio");
+  if (trimmed.length > MAX_PROPERTY_NAME_LENGTH) {
+    throw new TreeError("invalid-property", `O nome da propriedade passa de ${MAX_PROPERTY_NAME_LENGTH} caracteres`);
+  }
+  if (/[\n\r]/.test(trimmed)) throw new TreeError("invalid-property", "O nome da propriedade não pode ter quebra de linha");
+  return trimmed;
 }
 
 function validateName(name: string): string {
@@ -137,6 +155,102 @@ export class SpaceTree {
     const updated = { ...node, name: validateName(name), updatedAt: this.now() };
     this.write([updated]);
     return updated;
+  }
+
+  // ---- Propriedades (Metadados, ADR-030) ----
+
+  /** Tipo de cada propriedade conhecida no Space. */
+  propertyTypes(): ReadonlyMap<string, PropertyType> {
+    return this.store.propertyTypes();
+  }
+
+  propertyType(name: string): PropertyType | undefined {
+    return this.store.propertyTypes().get(name);
+  }
+
+  /**
+   * Muda o tipo de uma propriedade para o Space inteiro. Os valores guardados
+   * não são reescritos: cada um é lido como o tipo novo, e o que não converte
+   * aparece como inválido no painel (ver `readAs`).
+   */
+  setPropertyType(name: string, type: PropertyType): void {
+    const valid = validatePropertyName(name);
+    if (this.propertyType(valid) === type) return;
+    this.store.transact(() => this.store.setPropertyType(valid, type));
+    this.events.emit("tree.changed", { ids: this.nodesWithProperty(valid) });
+  }
+
+  /**
+   * Define o valor de uma propriedade num item. Uma propriedade nova ganha o
+   * tipo dado, ou o que o valor sugere; uma que já existe no Space mantém o
+   * seu tipo.
+   */
+  setProperty(id: NodeId, name: string, value: PropertyValue, type?: PropertyType): TreeNode {
+    const node = this.require(id);
+    const valid = validatePropertyName(name);
+    if (!isPropertyValue(value)) throw new TreeError("invalid-property", "Valor de propriedade inválido");
+    const known = this.propertyType(valid);
+    const current = node.properties?.[valid];
+    if (known && current !== undefined && sameValue(current, value)) return node;
+    const updated: TreeNode = { ...node, properties: { ...node.properties, [valid]: value }, updatedAt: this.now() };
+    this.store.transact(() => {
+      if (!known) this.store.setPropertyType(valid, type ?? typeOfValue(value));
+      this.store.set(updated);
+    });
+    this.events.emit("tree.changed", { ids: [id] });
+    return updated;
+  }
+
+  /** Tira uma propriedade de um item. O tipo continua conhecido no Space. */
+  removeProperty(id: NodeId, name: string): TreeNode {
+    const node = this.require(id);
+    if (!node.properties || !(name in node.properties)) return node;
+    const { [name]: _removed, ...rest } = node.properties;
+    const updated: TreeNode = { ...node, updatedAt: this.now() };
+    if (Object.keys(rest).length > 0) updated.properties = rest;
+    else delete updated.properties;
+    this.write([updated]);
+    return updated;
+  }
+
+  /**
+   * Muda o nome de uma propriedade num item, levando o valor. Se o nome novo
+   * ainda não existe no Space, ele herda o tipo do antigo.
+   */
+  renameProperty(id: NodeId, from: string, to: string): TreeNode {
+    const node = this.require(id);
+    const target = validatePropertyName(to);
+    const value = node.properties?.[from];
+    if (value === undefined || target === from) return node;
+    if (node.properties && target in node.properties) {
+      throw new TreeError("invalid-property", `Este item já tem a propriedade “${target}”`);
+    }
+    const { [from]: _old, ...rest } = node.properties ?? {};
+    const updated: TreeNode = { ...node, properties: { ...rest, [target]: value }, updatedAt: this.now() };
+    const type = this.propertyType(from);
+    this.store.transact(() => {
+      if (!this.propertyType(target) && type) this.store.setPropertyType(target, type);
+      this.store.set(updated);
+    });
+    this.events.emit("tree.changed", { ids: [id] });
+    return updated;
+  }
+
+  /** Valores de texto já usados numa propriedade (para sugerir tags e listas). */
+  propertyValues(name: string): string[] {
+    const seen = new Set<string>();
+    for (const node of this.store.values()) {
+      const value = node.properties?.[name];
+      if (typeof value === "string" && value.trim() !== "") seen.add(value.trim());
+      else if (Array.isArray(value)) for (const v of value) if (v.trim() !== "") seen.add(v.trim());
+    }
+    return [...seen].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }
+
+  private nodesWithProperty(name: string): NodeId[] {
+    const ids: NodeId[] = [];
+    for (const node of this.store.values()) if (node.properties && name in node.properties) ids.push(node.id);
+    return ids;
   }
 
   move(id: NodeId, parentId: ParentId, options: MoveOptions = {}): TreeNode {

@@ -6,6 +6,8 @@
  * próprio Space, pode ter uma Nota associada opcional (ADR-017).
  */
 
+import type { PropertyValue } from "../properties/types";
+
 export type NodeId = string;
 
 /** `null` representa a raiz, isto é, o próprio Space. */
@@ -35,6 +37,11 @@ export interface TreeNode {
    * marca; o que está dentro dele vai junto sem ser alterado, e volta junto.
    */
   trashedAt?: number;
+  /**
+   * Metadados (ADR-030): nome → valor. O tipo de cada nome vale para o Space
+   * inteiro e fica no armazenamento, não aqui. Ausente = sem propriedades.
+   */
+  properties?: Readonly<Record<string, PropertyValue>>;
 }
 
 export function isContainer(node: TreeNode): boolean {

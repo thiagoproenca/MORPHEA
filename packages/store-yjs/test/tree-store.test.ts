@@ -130,3 +130,48 @@ describe("YTreeStore", () => {
     expect(nodes.has("ruim")).toBe(true);
   });
 });
+
+describe("propriedades no Yjs", () => {
+  it("guarda propriedades e tipos, e relê depois de gravar", () => {
+    const doc = new Y.Doc();
+    const store = new YTreeStore(doc);
+    const tree = new SpaceTree(store, { newId: () => "a" });
+    const a = tree.createDocument({ name: "A", docType: "page" });
+    tree.setProperty(a.id, "prazo", "2026-11-06");
+    tree.setProperty(a.id, "tags", ["sql"], "tags");
+    tree.setProperty(a.id, "fonte", { target: "x", name: "Livro" });
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
+    const reread = new YTreeStore(copy);
+    expect(reread.get(a.id)?.properties).toEqual({ prazo: "2026-11-06", tags: ["sql"], fonte: { target: "x", name: "Livro" } });
+    expect(Object.fromEntries(reread.propertyTypes())).toEqual({ prazo: "date", tags: "tags", fonte: "link" });
+  });
+
+  it("propriedades diferentes editadas em dois computadores sobrevivem as duas", () => {
+    const one = new Y.Doc();
+    const treeOne = new SpaceTree(new YTreeStore(one), { newId: () => "a" });
+    const a = treeOne.createDocument({ name: "A", docType: "page" });
+    treeOne.setProperty(a.id, "status", "rascunho");
+    const two = new Y.Doc();
+    Y.applyUpdate(two, Y.encodeStateAsUpdate(one));
+    const treeTwo = new SpaceTree(new YTreeStore(two));
+    treeOne.setProperty(a.id, "status", "pronto");
+    treeTwo.setProperty(a.id, "prazo", "2026-11-06");
+    Y.applyUpdate(one, Y.encodeStateAsUpdate(two));
+    Y.applyUpdate(two, Y.encodeStateAsUpdate(one));
+    expect(treeOne.get(a.id)?.properties).toEqual({ status: "pronto", prazo: "2026-11-06" });
+    expect(treeTwo.get(a.id)?.properties).toEqual(treeOne.get(a.id)?.properties);
+  });
+
+  it("gravar o mesmo valor de novo não gera mudança", () => {
+    const doc = new Y.Doc();
+    const tree = new SpaceTree(new YTreeStore(doc), { newId: () => "a" });
+    const a = tree.createDocument({ name: "A", docType: "page" });
+    tree.setProperty(a.id, "tags", ["sql"], "tags");
+    let updates = 0;
+    doc.on("update", () => updates++);
+    tree.setProperty(a.id, "tags", ["sql"]);
+    tree.rename(a.id, "A2");
+    expect(updates).toBe(1);
+  });
+});

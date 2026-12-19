@@ -1,3 +1,4 @@
+import type { PropertyType } from "../properties/types";
 import type { NodeId, TreeNode } from "./types";
 
 /**
@@ -12,6 +13,10 @@ export interface TreeStore {
   values(): Iterable<TreeNode>;
   /** Agrupa várias mudanças numa só transação (no Yjs, um único update). */
   transact(fn: () => void): void;
+  /** Tipo de cada propriedade, para o Space inteiro (ADR-030). */
+  propertyTypes(): ReadonlyMap<string, PropertyType>;
+  /** Define ou apaga (`null`) o tipo de uma propriedade. */
+  setPropertyType(name: string, type: PropertyType | null): void;
   /** Muda sempre que o conteúdo muda; usado para cache. */
   readonly version: number;
 }
@@ -19,6 +24,7 @@ export interface TreeStore {
 /** Armazenamento em memória, para testes e para a demonstração web. */
 export class MemoryTreeStore implements TreeStore {
   private readonly nodes = new Map<NodeId, TreeNode>();
+  private readonly types = new Map<string, PropertyType>();
   private _version = 0;
 
   get version(): number {
@@ -45,5 +51,15 @@ export class MemoryTreeStore implements TreeStore {
 
   transact(fn: () => void): void {
     fn();
+  }
+
+  propertyTypes(): ReadonlyMap<string, PropertyType> {
+    return new Map(this.types);
+  }
+
+  setPropertyType(name: string, type: PropertyType | null): void {
+    if (type === null) this.types.delete(name);
+    else this.types.set(name, type);
+    this._version++;
   }
 }

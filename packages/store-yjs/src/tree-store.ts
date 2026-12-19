@@ -1,8 +1,25 @@
-import type { NodeId, NodeKind, TreeNode, TreeStore } from "@morphea/core";
+import {
+  isPropertyValue,
+  sameValue,
+  type NodeId,
+  type NodeKind,
+  type PropertyType,
+  type PropertyValue,
+  type TreeNode,
+  type TreeStore,
+} from "@morphea/core";
 import * as Y from "yjs";
 
 /** Nome do mapa de nós dentro de `space.yjs`. */
 export const NODES_KEY = "nodes";
+
+/** Tipo de cada propriedade, para o Space inteiro (ADR-030). */
+export const PROPERTY_TYPES_KEY = "propertyTypes";
+
+/** Campo do nó com as propriedades: um `Y.Map` aninhado, gravado chave a chave. */
+const PROPERTIES_FIELD = "properties";
+
+const TYPES: ReadonlySet<string> = new Set<PropertyType>(["text", "date", "list", "tags", "link"]);
 
 type Field = keyof TreeNode;
 type NodeMap = Y.Map<unknown>;
@@ -25,6 +42,7 @@ const OPTIONAL_FIELDS = ["docType", "role", "trashedAt"] as const satisfies read
  */
 export class YTreeStore implements TreeStore {
   private readonly nodes: Y.Map<NodeMap>;
+  private readonly types: Y.Map<unknown>;
   private _version = 0;
 
   constructor(
@@ -33,6 +51,10 @@ export class YTreeStore implements TreeStore {
     private readonly origin: unknown = null,
   ) {
     this.nodes = doc.getMap<NodeMap>(NODES_KEY);
+    this.types = doc.getMap<unknown>(PROPERTY_TYPES_KEY);
+    this.types.observe(() => {
+      this._version++;
+    });
     // Mudanças vindas de fora (carregamento, outro computador) também invalidam caches.
     this.nodes.observeDeep(() => {
       this._version++;
@@ -57,12 +79,13 @@ export class YTreeStore implements TreeStore {
       }
       const record = node as unknown as Record<string, unknown>;
       for (const [key, value] of Object.entries(record)) {
-        if (key === "id" || value === undefined) continue;
+        if (key === "id" || key === PROPERTIES_FIELD || value === undefined) continue;
         if (map.get(key) !== value) map.set(key, value);
       }
       for (const key of OPTIONAL_FIELDS) {
         if (record[key] === undefined && map.has(key)) map.delete(key);
       }
+      writeProperties(map, node.properties);
     });
     this._version++;
   }
@@ -83,6 +106,56 @@ export class YTreeStore implements TreeStore {
   transact(fn: () => void): void {
     this.doc.transact(fn, this.origin);
   }
+
+  propertyTypes(): ReadonlyMap<string, PropertyType> {
+    const out = new Map<string, PropertyType>();
+    for (const [name, type] of this.types.entries()) {
+      if (typeof type === "string" && TYPES.has(type)) out.set(name, type as PropertyType);
+    }
+    return out;
+  }
+
+  setPropertyType(name: string, type: PropertyType | null): void {
+    this.transact(() => {
+      if (type === null) this.types.delete(name);
+      else if (this.types.get(name) !== type) this.types.set(name, type);
+    });
+    this._version++;
+  }
+}
+
+/**
+ * Propriedades num `Y.Map` aninhado, uma chave por propriedade: com
+ * sincronização, duas propriedades editadas em computadores diferentes
+ * sobrevivem as duas. Só o que mudou é gravado.
+ */
+function writeProperties(map: NodeMap, properties: TreeNode["properties"]): void {
+  const current = map.get(PROPERTIES_FIELD);
+  if (!properties || Object.keys(properties).length === 0) {
+    if (current !== undefined) map.delete(PROPERTIES_FIELD);
+    return;
+  }
+  let props: Y.Map<unknown>;
+  if (current instanceof Y.Map) props = current;
+  else {
+    props = new Y.Map<unknown>();
+    map.set(PROPERTIES_FIELD, props);
+  }
+  for (const [name, value] of Object.entries(properties)) {
+    if (!sameValue(props.get(name) as PropertyValue | undefined, value)) props.set(name, value);
+  }
+  for (const name of [...props.keys()]) if (!(name in properties)) props.delete(name);
+}
+
+function readProperties(map: NodeMap): TreeNode["properties"] {
+  const props = map.get(PROPERTIES_FIELD);
+  if (!(props instanceof Y.Map)) return undefined;
+  const out: Record<string, PropertyValue> = {};
+  for (const [name, value] of props.entries()) {
+    // Valor fora do formato (arquivo de outra versão) fica no arquivo, fora da leitura.
+    if (isPropertyValue(value)) out[name] = value;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /**
@@ -116,5 +189,7 @@ function readNode(id: string, map: unknown): TreeNode | undefined {
   if (map.get("role") === "note") node.role = "note";
   const trashedAt = map.get("trashedAt");
   if (typeof trashedAt === "number") node.trashedAt = trashedAt;
+  const properties = readProperties(map);
+  if (properties) node.properties = properties;
   return node;
 }

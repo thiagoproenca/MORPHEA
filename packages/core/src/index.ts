@@ -7,6 +7,21 @@ export { MemoryTreeStore, type TreeStore } from "./tree/store";
 export { resolveTree, type Repair, type RepairReason, type ResolvedTree } from "./tree/resolve";
 export { TreeError, type TreeErrorCode } from "./tree/errors";
 export {
+  emptyValue,
+  isIsoDate,
+  isLinkValue,
+  isPropertyValue,
+  MAX_PROPERTY_NAME_LENGTH,
+  PROPERTY_TYPES,
+  readAs,
+  sameValue,
+  typeOfValue,
+  type LinkValue,
+  type PropertyType,
+  type PropertyValue,
+  type ReadValue,
+} from "./properties/types";
+export {
   MAX_NAME_LENGTH,
   SpaceTree,
   TRASH_RETENTION_MS,

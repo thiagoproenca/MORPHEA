@@ -39,12 +39,24 @@ export function Backlinks(): ReactElement {
     <ul className="px-1 pb-2" aria-label={`Documentos que apontam para “${node.name}”`}>
       {items.map(({ source, count, node: from }) => {
         const path = pathOf(tree, source);
-        const icon = services.host.documentTypes.get(from?.docType ?? "")?.icon ?? "file";
+        const icon =
+          from?.kind === "project"
+            ? "package"
+            : from?.kind === "folder"
+              ? "folder"
+              : (services.host.documentTypes.get(from?.docType ?? "")?.icon ?? "file");
+        // Um projeto ou pasta aponta por uma propriedade de link: abre a página associada dele.
+        const open = () => {
+          if (from?.kind === "document") return services.openDocument(source);
+          const note = tree.noteOf.get(source);
+          if (note) services.openDocument(note);
+          else services.ui.toast(`O link está numa propriedade de “${from?.name}”, que não tem página associada`);
+        };
         return (
           <li key={source}>
             <button
               type="button"
-              onClick={() => services.openDocument(source)}
+              onClick={open}
               className="flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-hover"
             >
               <Icon name={icon} size={16} className="mt-0.5 shrink-0 text-muted" />
