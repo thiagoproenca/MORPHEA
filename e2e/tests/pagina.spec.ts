@@ -113,3 +113,25 @@ test("a demonstração traz Páginas com conteúdo e uma Nota de texto puro", as
   await openDocument(page, "Ideias soltas");
   await expect(editor(page, "Ideias soltas")).toHaveValue(/texto puro/);
 });
+
+test("Nova nota: botão do Explorador (dentro da pasta selecionada) e comando da paleta", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await page.getByRole("button", { name: "Nova pasta" }).first().click();
+  await page.getByLabel("Novo nome").fill("Provas");
+  await page.getByLabel("Novo nome").press("Enter");
+  await treeItem(page, "Provas").click();
+  await page.getByRole("button", { name: "Nova nota" }).first().click();
+  await page.getByLabel("Novo nome").fill("Rascunho");
+  await page.getByLabel("Novo nome").press("Enter");
+  await expect(treeItem(page, "Rascunho")).toHaveAttribute("aria-level", "2");
+  await openDocument(page, "Rascunho");
+  // Nota é texto puro: a caixa de texto aceita valor direto.
+  await expect(editor(page, "Rascunho")).toHaveValue("");
+
+  await page.keyboard.press("ControlOrMeta+P");
+  await page.keyboard.type(">nova nota");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".dv-tab", { hasText: "Sem título" })).toBeVisible();
+  await expect(editor(page, "Sem título")).toHaveValue("");
+});
