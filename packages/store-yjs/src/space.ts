@@ -47,9 +47,27 @@ export class SpaceError extends Error {
 /** Origem das mudanças aplicadas ao ler um arquivo; não sujam o salvamento. */
 const LOAD_ORIGIN = Symbol("morphea.load");
 
+/**
+ * Diário de recuperação (ADR-025): um armazenamento SÍNCRONO, como o
+ * `localStorage` do navegador. Na web, a página pode ser fechada ou
+ * recarregada sem esperar uma gravação; antes disso, o app guarda aqui o que
+ * ainda não chegou ao disco, e reaplica na próxima abertura.
+ */
+export interface RecoveryJournal {
+  read(key: string): Uint8Array | null;
+  /** Lança erro se não couber; quem chama decide o que fazer. */
+  write(key: string, data: Uint8Array): void;
+  remove(key: string): void;
+}
+
+/** Origem das mudanças reaplicadas do diário: sujam o salvamento, para irem ao disco. */
+const JOURNAL_ORIGIN = Symbol("morphea.journal");
+
 export interface OpenSpaceOptions extends AutoSaveOptions {
   /** Cria o Space se a pasta ainda não tiver `space.yjs`. Padrão: false. */
   create?: boolean;
+  /** Diário de recuperação, na web. */
+  journal?: RecoveryJournal;
   /** Repassadas ao `SpaceTree` (relógio e IDs, úteis em testes). */
   tree?: Omit<SpaceTreeOptions, "events">;
 }
@@ -76,7 +94,7 @@ interface OpenDocument {
  */
 export async function openSpace(store: SpaceStore, options: OpenSpaceOptions = {}): Promise<YjsSpace> {
   const doc = new Y.Doc();
-  const bytes = await store.read(SPACE_FILE);
+  const bytes = nonEmpty(await store.read(SPACE_FILE));
   if (bytes) {
     applyFile(doc, bytes, SPACE_FILE);
     checkMeta(doc);
@@ -88,6 +106,7 @@ export async function openSpace(store: SpaceStore, options: OpenSpaceOptions = {
     space.initialize(options.tree?.newId ?? ulid);
     await space.flush();
   }
+  space.recover(SPACE_FILE, doc);
   return space;
 }
 
@@ -95,6 +114,7 @@ export class YjsSpace {
   readonly tree: SpaceTree;
   private readonly saver: AutoSaver;
   private readonly documents = new Map<NodeId, Promise<OpenDocument>>();
+  private readonly journal: RecoveryJournal | null;
   private closed = false;
 
   /** Use `openSpace`. */
@@ -105,6 +125,15 @@ export class YjsSpace {
     options: OpenSpaceOptions,
   ) {
     this.saver = new AutoSaver(store, options);
+    this.journal = options.journal ?? null;
+    // Gravou no disco: a cópia do diário não é mais necessária.
+    this.saver.onSaved = (path) => {
+      try {
+        this.journal?.remove(this.journalKey(path));
+      } catch {
+        // Diário indisponível não impede o salvamento.
+      }
+    };
     this.saver.register(SPACE_FILE, () => Y.encodeStateAsUpdate(doc));
     doc.on("update", (_update: Uint8Array, origin: unknown) => {
       if (origin !== LOAD_ORIGIN) this.saver.markDirty(SPACE_FILE);
@@ -223,14 +252,61 @@ export class YjsSpace {
     });
   }
 
+  /**
+   * Guarda no diário, de forma síncrona, tudo o que ainda não chegou ao
+   * armazenamento. Para quando a página vai fechar sem esperar a gravação.
+   * Devolve false se não houver diário ou se algo não coube nele.
+   */
+  writeJournal(): boolean {
+    const unsaved = this.saver.unsaved();
+    if (unsaved.length === 0) return true;
+    if (!this.journal) return false;
+    let ok = true;
+    for (const { path, snapshot } of unsaved) {
+      try {
+        this.journal.write(this.journalKey(path), snapshot());
+      } catch {
+        ok = false;
+      }
+    }
+    return ok;
+  }
+
+  /** Reaplica o que o diário guardou deste arquivo; vai para o disco no próximo salvamento. */
+  recover(path: string, doc: Y.Doc): void {
+    if (!this.journal) return;
+    let bytes: Uint8Array | null = null;
+    try {
+      bytes = this.journal.read(this.journalKey(path));
+    } catch {
+      return;
+    }
+    if (!bytes || bytes.length === 0) return;
+    try {
+      // Yjs junta sem duplicar: o que já estava no arquivo não muda.
+      Y.applyUpdate(doc, bytes, JOURNAL_ORIGIN);
+      this.saver.markDirty(path);
+    } catch {
+      // Cópia ilegível no diário: descarta, o arquivo do disco continua valendo.
+      this.journal.remove(this.journalKey(path));
+    }
+  }
+
+  private journalKey(path: string): string {
+    return `${this.id}/${path}`;
+  }
+
   private async loadDocument(path: string): Promise<OpenDocument> {
     const doc = new Y.Doc();
-    const bytes = await this.store.read(path);
+    // Arquivo de 0 byte: a página fechou entre criar o arquivo e escrever nele.
+    // Nenhum arquivo válido tem 0 byte; vale como documento ainda sem conteúdo.
+    const bytes = nonEmpty(await this.store.read(path));
     if (bytes) applyFile(doc, bytes, path);
     this.saver.register(path, () => Y.encodeStateAsUpdate(doc));
     doc.on("update", (_update: Uint8Array, origin: unknown) => {
       if (origin !== LOAD_ORIGIN) this.saver.markDirty(path);
     });
+    this.recover(path, doc);
     return { doc, refs: 0 };
   }
 
@@ -241,6 +317,10 @@ export class YjsSpace {
   private assertOpen(): void {
     if (this.closed) throw new SpaceError("closed", "O Space já foi fechado");
   }
+}
+
+function nonEmpty(bytes: Uint8Array | null): Uint8Array | null {
+  return bytes && bytes.length > 0 ? bytes : null;
 }
 
 function applyFile(doc: Y.Doc, bytes: Uint8Array, path: string): void {

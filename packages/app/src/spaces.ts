@@ -1,6 +1,6 @@
 import { loadCssSnippets, MemorySpaceStore, SettingsFile, SPACE_SETTINGS_PATH, type SpaceStore } from "@morphea/core";
 import { TEXT_KEY } from "@morphea/plugin-text";
-import type { SpaceSession } from "@morphea/shell";
+import type { CloseHook, SpaceSession } from "@morphea/shell";
 import { openSpace, SpaceError, type YjsSpace } from "@morphea/store-yjs";
 import type { App } from "./boot";
 import { seedDemo } from "./demo";
@@ -10,11 +10,28 @@ import type { SpaceLocation } from "./platform";
 export interface OpenSpace {
   readonly session: SpaceSession;
   readonly kind: SpaceLocation["kind"] | "demo";
+  /** Guarda no diário de recuperação o que ainda não foi gravado (ADR-025). */
+  journal(): boolean;
+  /** Há edições ou configurações do Space ainda não gravadas. */
+  hasUnsaved(): boolean;
+  /** Grava agora o Space e as configurações dele. */
+  flush(): Promise<void>;
   close(): Promise<void>;
 }
 
-function sessionFrom(space: YjsSpace, files: SpaceStore, folderName: string): SpaceSession {
+function sessionFrom(
+  space: YjsSpace,
+  files: SpaceStore,
+  folderName: string,
+  hooks: Set<CloseHook>,
+  layoutBackup: SpaceSession["layoutBackup"],
+): SpaceSession {
   return {
+    addCloseHook: (hook) => {
+      hooks.add(hook);
+      return () => void hooks.delete(hook);
+    },
+    ...(layoutBackup ? { layoutBackup } : {}),
     id: space.id,
     get name() {
       return space.name ?? folderName;
@@ -38,7 +55,16 @@ function sessionFrom(space: YjsSpace, files: SpaceStore, folderName: string): Sp
 
 /** Configurações e snippets do Space entram junto com ele e saem ao fechar. */
 async function attach(app: App, space: YjsSpace, files: SpaceStore, folderName: string, kind: OpenSpace["kind"]): Promise<OpenSpace> {
-  const settingsFile = await SettingsFile.open(app.settings, "space", files, SPACE_SETTINGS_PATH);
+  const journal = app.platform.recoveryJournal;
+  const backedUp = journal && kind !== "demo" ? journal : null;
+  const hooks = new Set<CloseHook>();
+  const settingsFile = await SettingsFile.open(
+    app.settings,
+    "space",
+    files,
+    SPACE_SETTINGS_PATH,
+    backedUp ? { backup: { journal: backedUp, key: `${space.id}/configuracoes` } } : {},
+  );
   const applySnippets = async () => {
     const snippets = await loadCssSnippets(files, app.settings.get<string[]>("appearance.cssSnippets"));
     app.appearance.setSnippets(snippets.map((s) => s.css).filter(Boolean));
@@ -47,8 +73,16 @@ async function attach(app: App, space: YjsSpace, files: SpaceStore, folderName: 
   const stopSnippets = app.settings.watch(["appearance.cssSnippets"], () => void applySnippets());
   await app.host.sync();
   return {
-    session: sessionFrom(space, files, folderName),
+    session: sessionFrom(space, files, folderName, hooks, backedUp ? { journal: backedUp, key: `${space.id}/layout` } : undefined),
     kind,
+    journal: () => {
+      for (const hook of hooks) hook.journal();
+      return space.writeJournal();
+    },
+    hasUnsaved: () => space.saveState !== "saved" || settingsFile.pending || [...hooks].some((h) => h.pending()),
+    flush: async () => {
+      await Promise.all([space.flush(), settingsFile.idle(), ...[...hooks].map((h) => h.flush())]);
+    },
     async close() {
       stopSnippets();
       app.appearance.setSnippets([]);
@@ -70,13 +104,15 @@ export async function openLocation(
   confirmCreate: (name: string) => Promise<boolean>,
   identity?: { name: string },
 ): Promise<OpenSpace | null> {
+  const journal = app.platform.recoveryJournal;
+  const options = journal ? { journal } : {};
   let space: YjsSpace;
   try {
-    space = await openSpace(location.files);
+    space = await openSpace(location.files, options);
   } catch (error) {
     if (!(error instanceof SpaceError && error.code === "not-found")) throw error;
     if (!identity && !(await confirmCreate(location.folderName))) return null;
-    space = await openSpace(location.files, { create: true });
+    space = await openSpace(location.files, { ...options, create: true });
     if (identity) {
       space.setIdentity(identity);
       await space.flush();

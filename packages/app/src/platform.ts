@@ -1,4 +1,5 @@
 import type { SpaceStore, Unsubscribe } from "@morphea/core";
+import type { RecoveryJournal } from "@morphea/store-yjs";
 
 /** Onde fica um Space: a pasta do disco ou o armazenamento do navegador. */
 export type SpaceKind = "disk" | "browser";
@@ -29,6 +30,11 @@ export interface Platform {
   readonly id: "web" | "desktop";
   /** Pasta das configurações do usuário; `null` quando nada pode ser guardado. */
   userStore(): Promise<SpaceStore | null>;
+  /**
+   * Diário de recuperação síncrono (ADR-025). Só a web precisa: lá a página
+   * fecha sem esperar a gravação. No desktop, fechar a janela espera.
+   */
+  readonly recoveryJournal?: RecoveryJournal;
   /** Atalhos trocados nesta plataforma (na web, os que o navegador reserva). */
   readonly keybindingOverrides?: Readonly<Record<string, string | null>>;
   /** Escolher uma pasta do disco como Space; `null` onde não existe. */
@@ -53,4 +59,9 @@ export interface CloseGuard {
   /** true se há edições ainda não gravadas. */
   hasUnsaved(): boolean;
   flush(): Promise<void>;
+  /**
+   * Guarda agora, de forma síncrona, o que ainda não foi gravado, no diário
+   * de recuperação. Devolve false se não há diário ou algo não coube.
+   */
+  journal(): boolean;
 }

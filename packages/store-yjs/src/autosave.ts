@@ -18,6 +18,8 @@ interface Entry {
   /** Gera o conteúdo atual do arquivo. */
   snapshot: () => Uint8Array;
   dirty: boolean;
+  /** Gravação em andamento: ainda não está no armazenamento. */
+  saving: boolean;
 }
 
 /**
@@ -71,7 +73,7 @@ export class AutoSaver {
 
   register(path: string, snapshot: () => Uint8Array): void {
     if (this.entries.has(path)) throw new Error(`Arquivo já registrado no salvamento: ${path}`);
-    this.entries.set(path, { snapshot, dirty: false });
+    this.entries.set(path, { snapshot, dirty: false, saving: false });
   }
 
   /** Para de acompanhar o arquivo. Chame `flush` antes se houver edições a gravar. */
@@ -79,6 +81,19 @@ export class AutoSaver {
     this.entries.delete(path);
     this.updateState();
   }
+
+  /**
+   * Arquivos com edições que ainda não chegaram ao armazenamento: sujos ou
+   * com a gravação em andamento. É o que o diário de recuperação precisa guardar.
+   */
+  unsaved(): { path: string; snapshot: () => Uint8Array }[] {
+    return [...this.entries]
+      .filter(([, e]) => e.dirty || e.saving)
+      .map(([path, e]) => ({ path, snapshot: e.snapshot }));
+  }
+
+  /** Chamado depois de cada arquivo gravado com sucesso. */
+  onSaved: ((path: string) => void) | null = null;
 
   isDirty(path: string): boolean {
     return this.entries.get(path)?.dirty ?? false;
@@ -161,9 +176,13 @@ export class AutoSaver {
       if (!entry.dirty) continue;
       // Limpa antes de gerar o conteúdo: edições feitas durante a gravação sujam de novo.
       entry.dirty = false;
+      entry.saving = true;
       try {
         await this.store.write(path, entry.snapshot());
+        entry.saving = false;
+        this.onSaved?.(path);
       } catch (error) {
+        entry.saving = false;
         entry.dirty = true;
         failure ??= { error };
       }

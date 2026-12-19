@@ -6,7 +6,7 @@
  * tipos de documento, vistas e comandos pelos registros do `PluginHost`.
  */
 export { AppearanceController, type AppearanceControllerOptions } from "./appearance";
-export type { SpaceSession } from "./session";
+export type { CloseHook, SpaceSession } from "./session";
 export { Workbench, type WorkbenchProps } from "./workbench/Workbench";
 export { fuzzyMatch, rankBy, normalizeForSearch, type FuzzyMatch } from "./workbench/fuzzy";
-export { WORKSPACE_PATH, readWorkspaceFile, writeWorkspaceFile, type WorkspaceFile } from "./workbench/workspace-file";
+export { WORKSPACE_PATH, readWorkspaceFile, serializeWorkspace, writeWorkspaceFile, type LayoutBackup, type WorkspaceFile } from "./workbench/workspace-file";

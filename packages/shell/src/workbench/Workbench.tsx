@@ -17,7 +17,7 @@ import { ServicesProvider, useServices, useUi, type WorkbenchServices } from "./
 import { LeftSidebar, RightSidebar } from "./Sidebar";
 import { UiStore } from "./store";
 import { Welcome } from "./Welcome";
-import { readWorkspaceFile, writeWorkspaceFile, type WorkspaceFile } from "./workspace-file";
+import { readWorkspaceFile, serializeWorkspace, writeWorkspaceFile, type WorkspaceFile } from "./workspace-file";
 
 export interface WorkbenchProps {
   session: SpaceSession;
@@ -111,24 +111,65 @@ export function Workbench(props: WorkbenchProps): ReactElement {
   useEffect(() => {
     if (!dockApi) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let restored = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /** Layout pedido e ainda não gravado no arquivo. */
+    let pending: WorkspaceFile | null = null;
+    let writing: Promise<void> = Promise.resolve();
+    const backup = session.layoutBackup;
+
+    const snapshot = (): WorkspaceFile => {
+      const s = services.ui.get();
+      return {
+        version: 1,
+        layout: dockApi.toJSON(),
+        sidebar: { visible: s.sidebarVisible, width: s.sidebarWidth },
+        rightVisible: s.rightVisible,
+        expanded: [...s.expanded],
+      };
+    };
+    const writeNow = (): Promise<void> => {
+      clearTimeout(timer);
+      const data = pending;
+      if (!data) return writing;
+      writing = writing.then(async () => {
+        try {
+          await writeWorkspaceFile(session.files, data);
+          // Só tira a cópia se nada mais novo foi pedido enquanto gravava.
+          if (pending === data) {
+            pending = null;
+            try {
+              backup?.journal.remove(backup.key);
+            } catch {
+              // ignora
+            }
+          }
+        } catch {
+          // Layout que não gravou não impede o resto; tenta na próxima mudança.
+        }
+      });
+      return writing;
+    };
     const save = () => {
       if (!restored) return;
+      pending = snapshot();
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        const s = services.ui.get();
-        const data: WorkspaceFile = {
-          version: 1,
-          layout: dockApi.toJSON(),
-          sidebar: { visible: s.sidebarVisible, width: s.sidebarWidth },
-          rightVisible: s.rightVisible,
-          expanded: [...s.expanded],
-        };
-        void writeWorkspaceFile(session.files, data).catch(() => undefined);
-      }, LAYOUT_SAVE_DELAY);
+      timer = setTimeout(() => void writeNow(), LAYOUT_SAVE_DELAY);
     };
-    void readWorkspaceFile(session.files).then((file) => {
+    const stopHook = session.addCloseHook?.({
+      pending: () => pending !== null,
+      flush: writeNow,
+      journal: () => {
+        if (!pending || !backup) return;
+        try {
+          backup.journal.write(backup.key, serializeWorkspace(pending));
+        } catch {
+          // Sem espaço na cópia: o layout volta ao último gravado.
+        }
+      },
+    });
+
+    void readWorkspaceFile(session.files, backup).then((file) => {
       if (cancelled) return;
       if (file) {
         const narrow = window.innerWidth < 900;
@@ -149,6 +190,11 @@ export function Workbench(props: WorkbenchProps): ReactElement {
         }
       }
       restored = true;
+      // Veio da cópia de segurança: grava no arquivo.
+      if (file && backup) {
+        pending = snapshot();
+        void writeNow();
+      }
     });
     const a = dockApi.onDidLayoutChange(save);
     const stopUi = services.ui.subscribe(save);
@@ -156,7 +202,9 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       cancelled = true;
       a.dispose();
       stopUi();
-      clearTimeout(timer);
+      stopHook?.();
+      // Trocar de Space: grava o layout pendente deste antes de sair.
+      if (pending) void writeNow();
     };
   }, [dockApi, services, session]);
 

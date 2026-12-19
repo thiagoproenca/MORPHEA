@@ -4,3 +4,5 @@ coverage/
 *.log
 .DS_Store
 apps/desktop/src-tauri/target/
+test-results/
+playwright-report/
