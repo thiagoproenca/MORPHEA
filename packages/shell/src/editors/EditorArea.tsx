@@ -35,6 +35,7 @@ export function openDocumentIn(services: WorkbenchServices, docId: string, optio
     if (!options.preview && (existing.params as DocumentPanelParams | undefined)?.preview) {
       existing.api.updateParameters({ docId, preview: false });
     }
+    if (!options.preview) services.editors.get(existing.id)?.instance.focus?.();
     return;
   }
   // A aba provisória anterior dá lugar à nova.
@@ -60,13 +61,13 @@ export function EditorArea(props: { onReady(api: DockviewApi): void }): ReactEle
   const services = useServices();
   const tree = useTree();
 
-  // Documento excluído da árvore: a aba dele fecha.
+  // Documento excluído ou na lixeira: a aba dele fecha.
   useEffect(() => {
     const api = services.dock.api;
     if (!api) return;
     for (const panel of [...api.panels]) {
       const docId = (panel.params as DocumentPanelParams | undefined)?.docId;
-      if (docId && !tree.nodes.has(docId)) panel.api.close();
+      if (docId && (!tree.nodes.has(docId) || tree.trashed.has(docId))) panel.api.close();
     }
   }, [tree, services.dock.api]);
 
@@ -92,6 +93,16 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
   const tree = useTree();
   const node = tree.nodes.get(docId);
   const containerRef = useRef<HTMLDivElement>(null);
+  // `props.api.getParameters()` volta vazio dentro do painel no dockview 8:
+  // os parâmetros atuais ficam aqui, atualizados a cada mudança.
+  const params = useRef<DocumentPanelParams>(props.params);
+  params.current = props.params;
+  useEffect(() => {
+    const d = props.api.onDidParametersChange((p) => {
+      params.current = { ...params.current, ...(p as Partial<DocumentPanelParams>) };
+    });
+    return () => d.dispose();
+  }, [props.api]);
   const [state, setState] = useState<"loading" | "ready" | "no-editor" | "error">("loading");
   const docType = node?.docType ?? "";
   const subscribe = useCallback((cb: () => void) => host.documentTypes.events.on("changed", cb), [host]);
@@ -121,12 +132,14 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
         editors.set(props.api.id, { node, docType, instance });
         // Editar fixa a aba provisória.
         const pin = () => {
-          if ((props.api.getParameters() as DocumentPanelParams).preview) props.api.updateParameters({ docId, preview: false });
+          if (params.current.preview) props.api.updateParameters({ docId, preview: false });
         };
         handle.doc.on("update", pin);
         unpin = () => handle.doc.off("update", pin);
         setState("ready");
-        if (props.api.isActive) instance.focus?.();
+        // Prévia (clique simples) deixa o foco onde estava, como no VS Code:
+        // o Explorador continua respondendo às setas e ao Delete.
+        if (props.api.isActive && !params.current.preview) instance.focus?.();
       })
       .catch(() => !cancelled && setState("error"));
     return () => {
@@ -185,6 +198,7 @@ function DocumentTab(props: IDockviewPanelHeaderProps<DocumentPanelParams>): Rea
   return (
     <div
       className="group flex h-full items-center gap-1.5 pl-3 pr-1.5"
+      data-preview={preview ? "true" : undefined}
       onDoubleClick={() => props.api.updateParameters({ docId: props.params.docId, preview: false })}
       onAuxClick={(e) => {
         if (e.button === 1) props.api.close();

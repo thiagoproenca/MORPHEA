@@ -20,11 +20,23 @@ export function Toasts(): ReactElement {
             <Info size={16} className="mt-0.5 shrink-0 text-accent" />
           )}
           <span className="flex-1">{t.message}</span>
+          {t.action && (
+            <button
+              type="button"
+              className="-my-0.5 shrink-0 rounded-control px-1.5 py-0.5 font-medium text-accent hover:bg-hover"
+              onClick={() => {
+                ui.dismiss(t.id);
+                t.action?.run();
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
           <button
             type="button"
             aria-label="Fechar aviso"
             className="text-faint hover:text-fg"
-            onClick={() => ui.update((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) }))}
+            onClick={() => ui.dismiss(t.id)}
           >
             <X size={14} />
           </button>

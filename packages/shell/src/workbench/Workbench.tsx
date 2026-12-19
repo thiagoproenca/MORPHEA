@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { AppearanceController } from "../appearance";
 import { EditorArea, openDocumentIn, type DocumentPanelParams } from "../editors/EditorArea";
 import { Explorer } from "../explorer/Explorer";
+import { Trash } from "../trash/Trash";
 import type { SpaceSession } from "../session";
 import { InformationBar, TaskBar } from "./Bars";
 import { CommandPalette } from "./CommandPalette";
@@ -91,6 +92,21 @@ export function Workbench(props: WorkbenchProps): ReactElement {
           root.render(
             <ServicesProvider value={services}>
               <Explorer />
+            </ServicesProvider>,
+          );
+          return { dispose: () => queueMicrotask(() => root.unmount()) };
+        },
+      }),
+      host.views.register({
+        id: "workbench.trash",
+        title: "Lixeira",
+        icon: "trash",
+        defaultLocation: "left",
+        mount(container) {
+          const root = createRoot(container);
+          root.render(
+            <ServicesProvider value={services}>
+              <Trash />
             </ServicesProvider>,
           );
           return { dispose: () => queueMicrotask(() => root.unmount()) };

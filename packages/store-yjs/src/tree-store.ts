@@ -8,7 +8,7 @@ type Field = keyof TreeNode;
 type NodeMap = Y.Map<unknown>;
 
 const KINDS: ReadonlySet<string> = new Set<NodeKind>(["project", "folder", "document"]);
-const OPTIONAL_FIELDS = ["docType", "role"] as const satisfies readonly Field[];
+const OPTIONAL_FIELDS = ["docType", "role", "trashedAt"] as const satisfies readonly Field[];
 
 /**
  * `TreeStore` sobre um `Y.Doc` (o `space.yjs`).
@@ -114,5 +114,7 @@ function readNode(id: string, map: unknown): TreeNode | undefined {
   const docType = map.get("docType");
   if (typeof docType === "string") node.docType = docType;
   if (map.get("role") === "note") node.role = "note";
+  const trashedAt = map.get("trashedAt");
+  if (typeof trashedAt === "number") node.trashedAt = trashedAt;
   return node;
 }

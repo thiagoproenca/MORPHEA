@@ -57,7 +57,7 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
     }
     const docs: { node: TreeNode; path: string }[] = [];
     for (const node of tree.nodes.values()) {
-      if (node.kind !== "document") continue;
+      if (node.kind !== "document" || tree.trashed.has(node.id)) continue;
       const path: string[] = [];
       let parent = tree.parentOf.get(node.id) ?? null;
       while (parent) {

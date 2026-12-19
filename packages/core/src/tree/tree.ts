@@ -36,6 +36,9 @@ export interface MoveOptions {
   beforeId?: NodeId;
 }
 
+/** Quanto tempo um item fica na lixeira antes de ser apagado de vez (ADR-027). */
+export const TRASH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 export interface AttachNoteInput {
   /** Usa um documento existente como Nota associada. */
   documentId?: NodeId;
@@ -138,6 +141,7 @@ export class SpaceTree {
 
   move(id: NodeId, parentId: ParentId, options: MoveOptions = {}): TreeNode {
     const node = this.require(id);
+    if (this.isTrashed(id)) throw new TreeError("trashed", "Restaure o item antes de movê-lo");
     if (this.isNote(id)) {
       throw new TreeError("invalid-move", "A Nota associada se move junto com a sua estrutura");
     }
@@ -153,9 +157,90 @@ export class SpaceTree {
     return updated;
   }
 
+  /** O item está na lixeira, excluído ou dentro de algo excluído. */
+  isTrashed(id: NodeId): boolean {
+    return this.resolved().trashed.has(id);
+  }
+
+  /** Itens excluídos, do mais recente ao mais antigo. */
+  trash(): readonly TreeNode[] {
+    return this.resolved().trash;
+  }
+
   /**
-   * Remove o item e tudo dentro dele, inclusive Notas associadas.
-   * Retorna os ids removidos, para a interface pedir confirmação antes.
+   * Manda o item para a lixeira, com tudo o que está dentro dele (ADR-027).
+   * Retorna os ids que saem da árvore visível.
+   */
+  moveToTrash(id: NodeId): NodeId[] {
+    const node = this.require(id);
+    if (this.isTrashed(id)) throw new TreeError("trashed", "O item já está na lixeira");
+    const ids = this.subtreeIds(id).filter((i) => !this.isTrashed(i));
+    const time = this.now();
+    this.write([{ ...node, trashedAt: time, updatedAt: time }]);
+    return ids;
+  }
+
+  /**
+   * Tira o item da lixeira. Se a pasta dele também foi excluída, ela volta
+   * junto. Uma Nota associada cujo lugar já foi ocupado volta como documento
+   * comum, no fim da pasta.
+   * Retorna os itens restaurados, do mais externo ao próprio item.
+   */
+  restore(id: NodeId): TreeNode[] {
+    const node = this.require(id);
+    if (node.trashedAt === undefined) {
+      throw new TreeError("not-trashed", "Só um item excluído pode ser restaurado");
+    }
+    const tree = this.resolved();
+    const chain: TreeNode[] = [node];
+    let current = tree.parentOf.get(id) ?? null;
+    while (current !== null) {
+      const ancestor = this.require(current);
+      if (ancestor.trashedAt !== undefined) chain.unshift(ancestor);
+      current = tree.parentOf.get(current) ?? null;
+    }
+    const time = this.now();
+    const restored = chain.map((n): TreeNode => {
+      const { trashedAt: _trashedAt, ...rest } = n;
+      const next: TreeNode = { ...rest, updatedAt: time };
+      if (n.role === "note") {
+        const structure = tree.parentOf.get(n.id) ?? null;
+        const taken = tree.noteOf.get(structure);
+        if (taken !== undefined && taken !== n.id) {
+          delete next.role;
+          next.order = this.orderFor(this.children(structure), undefined);
+        }
+      }
+      return next;
+    });
+    this.write(restored);
+    return restored;
+  }
+
+  /** Apaga de vez um item da lixeira e tudo dentro dele. Retorna os ids apagados. */
+  purge(id: NodeId): NodeId[] {
+    this.require(id);
+    if (!this.isTrashed(id)) {
+      throw new TreeError("not-trashed", "Só um item na lixeira pode ser apagado de vez");
+    }
+    return this.remove(id);
+  }
+
+  /** Apaga de vez tudo o que está na lixeira. */
+  emptyTrash(): NodeId[] {
+    return this.purgeWhere(() => true);
+  }
+
+  /** Apaga de vez o que está na lixeira há mais de `maxAgeMs`. */
+  purgeExpired(maxAgeMs: number = TRASH_RETENTION_MS): NodeId[] {
+    const limit = this.now() - maxAgeMs;
+    return this.purgeWhere((n) => (n.trashedAt ?? Infinity) <= limit);
+  }
+
+  /**
+   * Remove o item e tudo dentro dele, inclusive Notas associadas e itens
+   * que já estavam na lixeira. Não passa pela lixeira.
+   * Retorna os ids removidos.
    */
   remove(id: NodeId): NodeId[] {
     this.require(id);
@@ -167,15 +252,23 @@ export class SpaceTree {
     return removed;
   }
 
-  /** Ids que `remove(id)` apagaria, para mostrar na confirmação. */
+  /**
+   * O item e tudo o que está dentro dele, inclusive Notas associadas e
+   * itens excluídos antes, que continuam presos à pasta de origem.
+   */
   subtreeIds(id: NodeId): NodeId[] {
     const tree = this.resolved();
+    const byParent = new Map<NodeId, NodeId[]>();
+    for (const [child, parent] of tree.parentOf) {
+      if (parent === null) continue;
+      const list = byParent.get(parent) ?? [];
+      list.push(child);
+      byParent.set(parent, list);
+    }
     const out: NodeId[] = [];
     const visit = (current: NodeId): void => {
       out.push(current);
-      const note = tree.noteOf.get(current);
-      if (note !== undefined) out.push(note);
-      for (const child of tree.childrenOf.get(current) ?? []) visit(child.id);
+      for (const child of byParent.get(current) ?? []) visit(child);
     };
     visit(id);
     return out;
@@ -192,6 +285,7 @@ export class SpaceTree {
       if (doc.kind !== "document") {
         throw new TreeError("invalid-note", "Só um documento pode ser Nota associada");
       }
+      if (this.isTrashed(doc.id)) throw new TreeError("trashed", "O documento está na lixeira");
       const time = this.now();
       const updated: TreeNode = {
         ...doc,
@@ -222,6 +316,19 @@ export class SpaceTree {
     const updated: TreeNode = { ...rest, order, updatedAt: this.now() };
     this.write([updated]);
     return updated;
+  }
+
+  private purgeWhere(match: (node: TreeNode) => boolean): NodeId[] {
+    const targets = this.trash().filter(match);
+    if (targets.length === 0) return [];
+    const removed = new Set<NodeId>();
+    for (const t of targets) for (const id of this.subtreeIds(t.id)) removed.add(id);
+    const ids = [...removed];
+    this.store.transact(() => {
+      for (const target of ids) this.store.delete(target);
+    });
+    this.events.emit("tree.changed", { ids });
+    return ids;
   }
 
   /** Reparos que a leitura aplicou, ainda não gravados. */
@@ -313,6 +420,7 @@ export class SpaceTree {
     if (parent.kind === "document") {
       throw new TreeError("invalid-parent", "Documentos não podem conter outros itens");
     }
+    if (this.isTrashed(parentId)) throw new TreeError("trashed", "A pasta está na lixeira");
   }
 
   private defaultNoteName(structureId: ParentId): string {

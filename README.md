@@ -6,7 +6,7 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 
 ## Estado
 
-**M0 — Fundação: concluído.** Próximo marco: M1 — Nota (editor de blocos, metadados, wikilinks, busca no Space).
+**M0 — Fundação: concluído.** Em andamento: M1 — Página (editor de blocos, metadados, wikilinks, busca no Space). Feito no M1: lixeira (ADR-027).
 
 | Passo | Conteúdo | Estado |
 | --- | --- | --- |

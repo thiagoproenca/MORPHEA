@@ -16,6 +16,10 @@ import type { NodeId, ParentId, TreeNode } from "./types";
  *    vai para a raiz. Os demais ficam onde estão.
  * 3. Mais de uma Nota associada na mesma estrutura: vale a criada primeiro
  *    (menor createdAt; empate pelo menor id). As outras viram documentos comuns.
+ *    Notas na lixeira não disputam o lugar.
+ * 4. Lixeira (ADR-027): um item com `trashedAt` e tudo dentro dele ficam fora
+ *    da árvore visível, mas continuam em `nodes`, com seu pai de antes, para
+ *    poderem voltar.
  */
 
 export type RepairReason = "orphan" | "invalid-parent" | "cycle" | "duplicate-note" | "note-without-structure";
@@ -37,6 +41,10 @@ export interface ResolvedTree {
   readonly childrenOf: ReadonlyMap<ParentId, readonly TreeNode[]>;
   /** Nota associada de cada estrutura (null = o Space). */
   readonly noteOf: ReadonlyMap<ParentId, NodeId>;
+  /** Itens na lixeira: os excluídos e tudo o que está dentro deles. */
+  readonly trashed: ReadonlySet<NodeId>;
+  /** Os itens excluídos (com `trashedAt`), do mais recente ao mais antigo. */
+  readonly trash: readonly TreeNode[];
   readonly repairs: readonly Repair[];
 }
 
@@ -106,11 +114,33 @@ export function resolveTree(input: Iterable<TreeNode>): ResolvedTree {
     for (const id of path) done.add(id);
   }
 
+  // Regra 4: lixeira. Depois dos ciclos, para seguir os pais já corrigidos.
+  const trashed = new Set<NodeId>();
+  const inTrash = (id: NodeId): boolean => {
+    const path: NodeId[] = [];
+    let current: ParentId = id;
+    let found = false;
+    while (current !== null) {
+      if (trashed.has(current) || nodes.get(current)?.trashedAt !== undefined) {
+        found = true;
+        break;
+      }
+      path.push(current);
+      current = parentOf.get(current) ?? null;
+    }
+    if (found) for (const p of path) trashed.add(p);
+    return found;
+  };
+  for (const id of nodes.keys()) if (inTrash(id)) trashed.add(id);
+  const trash = [...nodes.values()]
+    .filter((n) => n.trashedAt !== undefined)
+    .sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0) || (a.id < b.id ? -1 : 1));
+
   // Regra 3: Notas associadas.
   const noteOf = new Map<ParentId, NodeId>();
   const notesByStructure = new Map<ParentId, TreeNode[]>();
   for (const node of nodes.values()) {
-    if (node.role !== "note") continue;
+    if (node.role !== "note" || node.trashedAt !== undefined) continue;
     if (node.kind !== "document") {
       repairs.push({ id: node.id, reason: "note-without-structure", clearRole: true });
       continue;
@@ -134,7 +164,7 @@ export function resolveTree(input: Iterable<TreeNode>): ResolvedTree {
   const noteIds = new Set(noteOf.values());
   const childrenOf = new Map<ParentId, TreeNode[]>();
   for (const node of nodes.values()) {
-    if (noteIds.has(node.id)) continue;
+    if (noteIds.has(node.id) || node.trashedAt !== undefined) continue;
     const parent = parentOf.get(node.id) ?? null;
     const list = childrenOf.get(parent) ?? [];
     list.push(demoted.has(node.id) ? { ...node, role: undefined } : node);
@@ -142,5 +172,5 @@ export function resolveTree(input: Iterable<TreeNode>): ResolvedTree {
   }
   for (const list of childrenOf.values()) list.sort(compareOrder);
 
-  return { nodes, parentOf, childrenOf, noteOf, repairs };
+  return { nodes, parentOf, childrenOf, noteOf, trashed, trash, repairs };
 }
