@@ -13,6 +13,8 @@ export interface OpenOptions {
   preview?: boolean;
   /** Abre num grupo novo, à direita. */
   split?: boolean;
+  /** Aberto pela Lixeira: somente leitura, e a aba não fecha por estar na lixeira. */
+  fromTrash?: boolean;
 }
 
 /** Tudo de que os componentes do shell precisam, num só lugar. */

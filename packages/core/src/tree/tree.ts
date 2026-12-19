@@ -162,6 +162,22 @@ export class SpaceTree {
     return this.resolved().trashed.has(id);
   }
 
+  /**
+   * O item excluído que deixa `id` na lixeira: ele mesmo ou a pasta acima que
+   * foi excluída. `undefined` se o item não está na lixeira.
+   */
+  trashRootOf(id: NodeId): TreeNode | undefined {
+    const tree = this.resolved();
+    if (!tree.trashed.has(id)) return undefined;
+    let current: NodeId | null = id;
+    while (current !== null) {
+      const node = tree.nodes.get(current);
+      if (node?.trashedAt !== undefined) return node;
+      current = tree.parentOf.get(current) ?? null;
+    }
+    return undefined;
+  }
+
   /** Itens excluídos, do mais recente ao mais antigo. */
   trash(): readonly TreeNode[] {
     return this.resolved().trash;
