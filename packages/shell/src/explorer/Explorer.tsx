@@ -84,22 +84,21 @@ export function Explorer(): ReactElement {
     }
   };
 
-  const remove = async (node: TreeNode) => {
-    const ids = session.tree.subtreeIds(node.id);
-    const inside = ids.length - 1;
-    const ok = await ui.confirm({
-      title: `Excluir “${node.name}”?`,
-      message:
-        inside > 0
-          ? `${inside} ${inside === 1 ? "item dentro dele também será excluído" : "itens dentro dele também serão excluídos"}. Isso não pode ser desfeito.`
-          : "Isso não pode ser desfeito.",
-      confirmLabel: "Excluir",
-      danger: true,
-    });
-    if (!ok) return;
+  // Excluir vai para a lixeira e pode ser desfeito: não pede confirmação (ADR-027).
+  const remove = (node: TreeNode) => {
     try {
-      session.tree.remove(node.id);
+      session.tree.moveToTrash(node.id);
       setSelected(null);
+      ui.toast(`“${node.name}” foi para a lixeira`, "info", {
+        label: "Desfazer",
+        run: () => {
+          try {
+            session.tree.restore(node.id);
+          } catch (error) {
+            report(error);
+          }
+        },
+      });
     } catch (error) {
       report(error);
     }
@@ -139,12 +138,12 @@ export function Explorer(): ReactElement {
               },
         );
         if (hasNote) {
-          items.push({ label: "Desassociar nota", icon: "unlink", run: () => tryRun(() => session.tree.detachNote(node.id)) });
+          items.push({ label: "Desassociar nota", icon: "link-off", run: () => tryRun(() => session.tree.detachNote(node.id)) });
         }
       }
       items.push(
         { label: "Renomear", icon: "pencil", shortcut: "F2", run: () => setRenaming(node.id) },
-        { label: "Excluir", icon: "trash-2", shortcut: "Delete", danger: true, run: () => void remove(node) },
+        { label: "Mover para a lixeira", icon: "trash", shortcut: "Delete", run: () => remove(node) },
       );
     }
     setMenu({ x: event.clientX, y: event.clientY, items });
@@ -198,7 +197,7 @@ export function Explorer(): ReactElement {
         if (row) setRenaming(row.node.id);
         break;
       case "Delete":
-        if (row) void remove(row.node);
+        if (row) remove(row.node);
         break;
       default:
         return;

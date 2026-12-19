@@ -9,6 +9,7 @@ export { TreeError, type TreeErrorCode } from "./tree/errors";
 export {
   MAX_NAME_LENGTH,
   SpaceTree,
+  TRASH_RETENTION_MS,
   type AttachNoteInput,
   type CreateDocumentInput,
   type CreateStructureInput,

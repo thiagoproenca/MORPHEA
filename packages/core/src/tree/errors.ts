@@ -5,7 +5,9 @@ export type TreeErrorCode =
   | "invalid-move"
   | "note-exists"
   | "no-note"
-  | "invalid-note";
+  | "invalid-note"
+  | "trashed"
+  | "not-trashed";
 
 export class TreeError extends Error {
   constructor(

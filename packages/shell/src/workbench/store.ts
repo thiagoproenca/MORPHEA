@@ -18,6 +18,13 @@ export interface Toast {
   readonly id: number;
   readonly message: string;
   readonly kind: "info" | "error";
+  /** Botão no aviso, como "Desfazer". */
+  readonly action?: ToastAction;
+}
+
+export interface ToastAction {
+  readonly label: string;
+  run(): void;
 }
 
 export interface ConfirmRequest {
@@ -69,10 +76,16 @@ export class UiStore {
     for (const l of [...this.listeners]) l();
   }
 
-  toast(message: string, kind: Toast["kind"] = "info"): void {
-    const toast = { id: ++this.toastId, message, kind };
+  toast(message: string, kind: Toast["kind"] = "info", action?: ToastAction): void {
+    const toast: Toast = { id: ++this.toastId, message, kind, ...(action ? { action } : {}) };
     this.update((s) => ({ toasts: [...s.toasts, toast].slice(-4) }));
-    setTimeout(() => this.update((s) => ({ toasts: s.toasts.filter((t) => t.id !== toast.id) })), kind === "error" ? 8000 : 4000);
+    // Com botão, o aviso fica mais tempo para dar tempo de usar.
+    const ms = kind === "error" || action ? 8000 : 4000;
+    setTimeout(() => this.dismiss(toast.id), ms);
+  }
+
+  dismiss(id: number): void {
+    this.update((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
   }
 
   confirm(request: Omit<ConfirmRequest, "resolve">): Promise<boolean> {

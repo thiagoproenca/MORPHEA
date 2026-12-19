@@ -1,6 +1,7 @@
 import {
   EventBus,
   SpaceTree,
+  TRASH_RETENTION_MS,
   ulid,
   type NodeId,
   type SaveEvents,
@@ -70,6 +71,11 @@ export interface OpenSpaceOptions extends AutoSaveOptions {
   journal?: RecoveryJournal;
   /** Repassadas ao `SpaceTree` (relógio e IDs, úteis em testes). */
   tree?: Omit<SpaceTreeOptions, "events">;
+  /**
+   * Ao abrir, apaga de vez o que está na lixeira há mais que isto (ADR-027).
+   * Padrão: 30 dias. `null` não apaga nada.
+   */
+  trashRetentionMs?: number | null;
 }
 
 /** Documento aberto. Feche com `release()` quando a aba ou vista fechar. */
@@ -107,6 +113,11 @@ export async function openSpace(store: SpaceStore, options: OpenSpaceOptions = {
     await space.flush();
   }
   space.recover(SPACE_FILE, doc);
+  const retention = options.trashRetentionMs === undefined ? TRASH_RETENTION_MS : options.trashRetentionMs;
+  if (retention !== null) space.tree.purgeExpired(retention);
+  // Arquivos de documentos que não existem mais (apagados de vez aqui ou
+  // antes desta versão) saem da pasta. Falhar aqui não impede abrir o Space.
+  await space.collectGarbage().catch(() => undefined);
   return space;
 }
 
@@ -116,6 +127,8 @@ export class YjsSpace {
   private readonly documents = new Map<NodeId, Promise<OpenDocument>>();
   private readonly journal: RecoveryJournal | null;
   private closed = false;
+  private collecting: Promise<string[]> | null = null;
+  private collectAgain = false;
 
   /** Use `openSpace`. */
   constructor(
@@ -139,6 +152,13 @@ export class YjsSpace {
       if (origin !== LOAD_ORIGIN) this.saver.markDirty(SPACE_FILE);
     });
     this.tree = new SpaceTree(new YTreeStore(doc), options.tree);
+    // Item apagado de vez: o arquivo do conteúdo sai da pasta.
+    this.tree.events.on("tree.changed", ({ ids }) => {
+      if (this.closed) return;
+      if (ids.some((id) => this.tree.resolved().nodes.get(id) === undefined)) {
+        void this.collectGarbage().catch(() => undefined);
+      }
+    });
   }
 
   /** ID estável do Space, guardado em `space.yjs` (endereço morphea://<spaceId>/<docId>). */
@@ -214,13 +234,53 @@ export class YjsSpace {
         released = true;
         open.refs--;
         if (open.refs > 0) return;
-        if (this.saver.isDirty(path)) await this.saver.flush();
+        const exists = this.tree.resolved().nodes.has(id);
+        // Apagado de vez enquanto aberto: não grava de novo o que deve sumir.
+        if (exists && this.saver.isDirty(path)) await this.saver.flush();
         if (open.refs > 0 || this.documents.get(id) === undefined) return;
         this.documents.delete(id);
         this.saver.unregister(path);
         open.doc.destroy();
+        if (!exists) void this.collectGarbage().catch(() => undefined);
       },
     };
+  }
+
+  /**
+   * Apaga da pasta os arquivos `docs/<id>.yjs` de documentos que não estão
+   * mais na árvore (nem na lixeira). Documentos ainda abertos ficam para
+   * quando forem liberados. Retorna os caminhos apagados.
+   */
+  collectGarbage(): Promise<string[]> {
+    if (this.collecting) {
+      this.collectAgain = true;
+      return this.collecting;
+    }
+    const run = async (): Promise<string[]> => {
+      const deleted: string[] = [];
+      do {
+        this.collectAgain = false;
+        const files = await this.store.list(DOCS_DIR);
+        for (const path of files) {
+          const name = path.slice(DOCS_DIR.length);
+          if (!name.endsWith(".yjs") || name.includes("/")) continue;
+          const id = name.slice(0, -".yjs".length);
+          if (this.closed || this.tree.resolved().nodes.has(id) || this.documents.has(id)) continue;
+          await this.store.delete(path);
+          try {
+            this.journal?.remove(this.journalKey(path));
+          } catch {
+            // Diário indisponível: a cópia órfã não é reaplicada a nada.
+          }
+          deleted.push(path);
+        }
+      } while (this.collectAgain && !this.closed);
+      return deleted;
+    };
+    this.collecting = run().finally(() => {
+      this.collecting = null;
+    });
+    return this.collecting;
   }
 
   /** Grava agora tudo o que estiver pendente. */

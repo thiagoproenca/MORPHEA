@@ -30,6 +30,11 @@ export interface TreeNode {
   updatedAt: number;
   /** Última vez que o nó mudou de lugar. Usado para desfazer ciclos. */
   movedAt: number;
+  /**
+   * Quando o item foi para a lixeira (ADR-027). Só o item excluído recebe a
+   * marca; o que está dentro dele vai junto sem ser alterado, e volta junto.
+   */
+  trashedAt?: number;
 }
 
 export function isContainer(node: TreeNode): boolean {
