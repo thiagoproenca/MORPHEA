@@ -76,6 +76,8 @@ test("a Página segue o tema escuro do app", async ({ page }) => {
   await createSpace(page, "Noturno", "Escuro");
   await newDocument(page, "Ideias");
   await openDocument(page, "Ideias");
+  // O editor é baixado sob demanda: espera ele aparecer antes de medir.
+  await expect(editor(page, "Ideias")).toBeVisible();
   // As cores da Página vêm dos tokens: o fundo e o texto do editor batem com os do app.
   const colors = await page.evaluate(() => {
     const probe = document.createElement("div");
