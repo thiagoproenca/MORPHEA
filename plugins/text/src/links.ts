@@ -1,0 +1,62 @@
+import type { LinkRef } from "@morphea/plugin-api";
+
+/** Um `[[Nome]]` ou `[[Nome|texto]]` dentro do texto puro. */
+export interface TextLink extends LinkRef {
+  /** Posição do primeiro `[` e logo depois do último `]`. */
+  readonly start: number;
+  readonly end: number;
+  /** Texto depois do `|`, se houver. */
+  readonly alias?: string;
+}
+
+// Sem quebra de linha nem colchetes dentro; "#" fica no nome até os links para
+// títulos existirem (ADR-028).
+const LINK = /\[\[([^[\]|\n]+?)(?:\|([^[\]\n]*))?\]\]/g;
+
+/** Todos os wikilinks do texto, na ordem. */
+export function findLinks(text: string): TextLink[] {
+  const out: TextLink[] = [];
+  for (const m of text.matchAll(LINK)) {
+    const name = (m[1] ?? "").trim();
+    if (name === "") continue;
+    const start = m.index ?? 0;
+    const alias = m[2]?.trim();
+    out.push({ name, start, end: start + m[0].length, ...(alias ? { alias } : {}) });
+  }
+  return out;
+}
+
+/** O link que contém a posição `at` (entre os colchetes, inclusive). */
+export function linkAt(text: string, at: number): TextLink | undefined {
+  return findLinks(text).find((l) => at >= l.start && at <= l.end);
+}
+
+function sameName(a: string, b: string): boolean {
+  const fold = (s: string) => s.normalize("NFC").trim().toLocaleLowerCase("pt-BR");
+  return fold(a) === fold(b);
+}
+
+/**
+ * Troca `[[de]]` por `[[para]]` (e `[[de|texto]]` por `[[para|texto]]`).
+ * Retorna as trocas a aplicar, do fim para o começo, para as posições não
+ * mudarem enquanto se aplica.
+ */
+export function renameEdits(text: string, from: string, to: string): { start: number; end: number; insert: string }[] {
+  return findLinks(text)
+    .filter((l) => sameName(l.name, from))
+    .map((l) => ({ start: l.start, end: l.end, insert: `[[${to}${l.alias ? `|${l.alias}` : ""}]]` }))
+    .reverse();
+}
+
+/**
+ * `[[` aberto e ainda não fechado logo antes do cursor: o que foi digitado
+ * depois dele, para o menu de sugestões. `undefined` se não há.
+ */
+export function openLinkQuery(text: string, caret: number): { start: number; query: string } | undefined {
+  const line = text.slice(text.lastIndexOf("\n", caret - 1) + 1, caret);
+  const at = line.lastIndexOf("[[");
+  if (at < 0) return undefined;
+  const query = line.slice(at + 2);
+  if (/[[\]]/.test(query)) return undefined;
+  return { start: caret - line.length + at, query };
+}

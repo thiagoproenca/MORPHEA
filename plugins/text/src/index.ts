@@ -1,5 +1,7 @@
 import { definePlugin, type EditorContext, type EditorInstance, type Y } from "@morphea/plugin-api";
 import { applyTextChange, BINDING_ORIGIN, transformIndex } from "./binding";
+import { attachLinkUi } from "./link-ui";
+import { findLinks, renameEdits } from "./links";
 
 /** Nome do `Y.Text` com o conteúdo, dentro do `Y.Doc` do documento. */
 export const TEXT_KEY = "text";
@@ -38,7 +40,11 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
     lineHeight: "var(--mo-line-height-text)",
     tabSize: "4",
   } satisfies Partial<CSSStyleDeclaration>);
-  container.appendChild(area);
+  // O invólucro posiciona a etiqueta do link e o menu `[[` sobre a caixa de texto.
+  const wrapper = container.ownerDocument.createElement("div");
+  Object.assign(wrapper.style, { position: "relative", height: "100%" });
+  wrapper.appendChild(area);
+  container.appendChild(wrapper);
 
   let shown = area.value;
   const onInput = () => {
@@ -71,6 +77,7 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
   area.addEventListener("keydown", onKeyDown);
   area.addEventListener("focus", onFocus);
   text.observe(onRemote);
+  const detachLinks = attachLinkUi(area, wrapper, context);
 
   return {
     focus: () => area.focus(),
@@ -85,9 +92,25 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
       area.removeEventListener("input", onInput);
       area.removeEventListener("keydown", onKeyDown);
       area.removeEventListener("focus", onFocus);
-      area.remove();
+      detachLinks();
+      wrapper.remove();
     },
   };
+}
+
+/** `[[de]]` vira `[[para]]` no texto, numa só transação. Retorna quantos mudaram. */
+export function renameTextLinks(text: Y.Text, from: string, to: string): number {
+  const edits = renameEdits(text.toString(), from, to);
+  if (edits.length === 0) return 0;
+  const apply = () => {
+    for (const e of edits) {
+      text.delete(e.start, e.end - e.start);
+      text.insert(e.start, e.insert);
+    }
+  };
+  if (text.doc) text.doc.transact(apply);
+  else apply();
+  return edits.length;
 }
 
 export default definePlugin({
@@ -95,7 +118,7 @@ export default definePlugin({
     id: "text",
     name: "Nota",
     version: "0.1.0",
-    minApiVersion: "0.2.0",
+    minApiVersion: "0.2.1",
     description: "Notas de texto puro, sem formatação, como os .txt do Obsidian.",
     author: "MORPHÈA",
   },
@@ -111,7 +134,12 @@ export default definePlugin({
         mimeType: "text/plain;charset=utf-8",
         run: (doc) => doc.getText(TEXT_KEY).toString(),
       },
-      index: (doc) => ({ text: doc.getText(TEXT_KEY).toString() }),
+      index: (doc) => {
+        const value = doc.getText(TEXT_KEY).toString();
+        // Na Nota o link vale pelo nome: `[[Nome]]` não guarda ID (ADR-028).
+        return { text: value, links: findLinks(value).map((l) => ({ name: l.name })) };
+      },
+      renameLinks: (doc, { from, to }) => renameTextLinks(doc.getText(TEXT_KEY), from, to),
     });
   },
 });

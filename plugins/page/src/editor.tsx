@@ -41,10 +41,13 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
   const scheme = useScheme(document);
   const linkItems = async (query: string): Promise<DefaultReactSuggestionItem[]> =>
     linkChoices(context.workspace.documents(), query, context.node.id).map((choice) => ({
-      title: choice.target ? choice.name : `Link para “${choice.name}”`,
+      title: `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
       subtext: choice.target ? choice.path || "Raiz do Space" : "Ainda não existe: a página é criada ao clicar no link",
       onItemClick: () => {
-        editor.insertInlineContent([{ type: WIKILINK_TYPE, props: { target: choice.target, name: choice.name } }, " "]);
+        editor.insertInlineContent([
+          { type: WIKILINK_TYPE, props: { target: choice.target, name: choice.name, alias: choice.alias ?? "" } },
+          " ",
+        ]);
       },
     }));
   return (

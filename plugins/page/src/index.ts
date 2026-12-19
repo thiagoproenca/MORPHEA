@@ -1,5 +1,5 @@
 import { definePlugin, type EditorContext, type EditorInstance } from "@morphea/plugin-api";
-import { pageText, retargetLinks } from "./content";
+import { pageText, renameLinks, retargetLinks } from "./content";
 import { FRAGMENT_KEY } from "./keys";
 
 export { FRAGMENT_KEY } from "./keys";
@@ -40,7 +40,7 @@ export default definePlugin({
     id: "page",
     name: "Página",
     version: "0.1.0",
-    minApiVersion: "0.2.0",
+    minApiVersion: "0.2.1",
     description: "Documentos em blocos, como no Notion: títulos, listas, tarefas, código, citações e tabelas.",
     author: "MORPHÈA",
   },
@@ -56,6 +56,7 @@ export default definePlugin({
         return { text: lines.join("\n"), headings, links };
       },
       retargetLinks: (doc, from, to) => retargetLinks(doc.getXmlFragment(FRAGMENT_KEY), from, to),
+      renameLinks: (doc, rename) => renameLinks(doc.getXmlFragment(FRAGMENT_KEY), rename),
     });
   },
 });

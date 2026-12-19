@@ -73,6 +73,30 @@ function* wikilinks(node: Y.XmlFragment | Y.XmlElement): Generator<Y.XmlElement>
 }
 
 /**
+ * Um documento foi renomeado: links pendentes (sem ID) com o nome antigo
+ * passam a guardar o ID dele e o nome novo. Numa transação; retorna quantos.
+ */
+export function renameLinks(fragment: Y.XmlFragment, rename: { id: string; from: string; to: string }): number {
+  const fold = (s: string) => s.normalize("NFC").trim().toLocaleLowerCase("pt-BR");
+  const old = fold(rename.from);
+  const matches = [...wikilinks(fragment)].filter((el) => {
+    const target = el.getAttribute("target");
+    const name = el.getAttribute("name");
+    return (typeof target !== "string" || target === "") && typeof name === "string" && fold(name) === old;
+  });
+  if (matches.length === 0) return 0;
+  const apply = () => {
+    for (const el of matches) {
+      el.setAttribute("target", rename.id);
+      el.setAttribute("name", rename.to);
+    }
+  };
+  if (fragment.doc) fragment.doc.transact(apply);
+  else apply();
+  return matches.length;
+}
+
+/**
  * Faz os links que apontam para `from` apontarem para `to`, direto no Yjs,
  * sem abrir o editor. Numa só transação. Retorna quantos mudaram.
  */

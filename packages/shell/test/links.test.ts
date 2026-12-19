@@ -122,3 +122,43 @@ describe("LinkIndex", () => {
     index.dispose();
   });
 });
+
+describe("LinkIndex: renomear", () => {
+  it("links pelo nome antigo são atualizados; se outro documento ainda tem o nome, nada muda", async () => {
+    const { tree, session, host, docOf } = setup();
+    const renamed: string[][] = [];
+    host.documentTypes.register({
+      ...linkType,
+      id: "note",
+      renameLinks: (doc, { from, to }) => {
+        const arr = doc.getArray<[string, string]>("links");
+        const all = arr.toArray();
+        const hit = all.filter(([t, n]) => !t && n.toLowerCase() === from.toLowerCase()).length;
+        if (hit) {
+          arr.delete(0, arr.length);
+          arr.push(all.map(([t, n]) => (!t && n.toLowerCase() === from.toLowerCase() ? [t, to] : [t, n])));
+        }
+        return hit;
+      },
+    });
+    const alvo = tree.createDocument({ name: "Prova 1", docType: "page" });
+    const nota = tree.createDocument({ name: "Nota", docType: "note" });
+    docOf(nota.id).getArray("links").push([["", "Prova 1"]]);
+    const index = new LinkIndex(session, host);
+    index.onRenamed = (r) => renamed.push([r.from, r.to, String(r.links)]);
+    await index.start();
+
+    tree.rename(alvo.id, "P1");
+    await index.idle();
+    expect(docOf(nota.id).getArray("links").toArray()).toEqual([["", "P1"]]);
+    expect(renamed).toEqual([["Prova 1", "P1", "1"]]);
+    expect(index.backlinks(alvo.id)).toEqual([{ source: nota.id, count: 1 }]);
+
+    // Outro documento com o mesmo nome: os links continuam com ele.
+    tree.createDocument({ name: "P1", docType: "page" });
+    tree.rename(alvo.id, "P1 — modelagem");
+    await index.idle();
+    expect(docOf(nota.id).getArray("links").toArray()).toEqual([["", "P1"]]);
+    index.dispose();
+  });
+});

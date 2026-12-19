@@ -31,6 +31,7 @@ export type {
   EditorInstance,
   IndexedContent,
   LinkRef,
+  LinkRename,
   PropertyDefinition,
   ResolvedLink,
   SettingDefinition,

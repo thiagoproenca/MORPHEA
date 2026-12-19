@@ -57,6 +57,10 @@ export function Workbench(props: WorkbenchProps): ReactElement {
     const ui = new UiStore();
     const overrides = props.keybindingOverrides ?? {};
     const links = new LinkIndex(session, host);
+    links.onRenamed = ({ to, links: count, documents }) =>
+      ui.toast(
+        `${count} ${count === 1 ? "link atualizado" : "links atualizados"} para “${to}” em ${documents} ${documents === 1 ? "documento" : "documentos"}`,
+      );
     const workspace: Workspace = {
       activeEditor: () => {
         const id = dockRef.current.api?.activePanel?.id;
