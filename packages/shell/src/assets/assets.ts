@@ -14,7 +14,19 @@ export function assetHash(ref: string): string | null {
 export class AssetUrls implements DocumentAssets {
   private readonly urls = new Map<string, Promise<string>>();
 
-  constructor(private readonly store: SessionAssets | undefined) {}
+  constructor(
+    private readonly store: SessionAssets | undefined,
+    /** Como entregar uma cópia ao computador (download na web, Salvar no desktop). */
+    private readonly saveFile?: (name: string, data: Uint8Array, mimeType: string) => Promise<boolean>,
+  ) {}
+
+  /** Salva uma cópia do anexo com o nome dado. */
+  async download(ref: string, name: string): Promise<void> {
+    const hash = assetHash(ref);
+    const bytes = hash ? await this.store?.read(hash) : null;
+    if (!hash || !bytes) throw new Error("Anexo não encontrado na pasta do Space");
+    await this.saveFile?.(name, bytes, this.store?.info(hash)?.mime ?? "application/octet-stream");
+  }
 
   get available(): boolean {
     return this.store !== undefined;

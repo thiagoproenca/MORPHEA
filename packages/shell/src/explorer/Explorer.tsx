@@ -13,6 +13,7 @@ import {
 import { ContextMenu, type MenuItem } from "../workbench/ContextMenu";
 import { createLabel, defaultDocumentType, NOTE_DOCUMENT_TYPE } from "../workbench/doc-types";
 import { Icon, useServices, useTree, useUi, type WorkbenchServices } from "../workbench/services";
+import { canImport, creatableTypes, importFiles, pickAndImport } from "../assets/import";
 import { IconPicker } from "../header/IconPicker";
 import { ItemIcon } from "../header/ItemIcon";
 
@@ -119,9 +120,12 @@ export function Explorer(): ReactElement {
     if (node) setSelected(node.id);
     const parent: ParentId = node ? (node.kind === "document" ? (tree.parentOf.get(node.id) ?? null) : node.id) : null;
     const items: MenuItem[] = [
-      ...services.host.documentTypes.all().map(
+      ...creatableTypes(services.host).map(
         (t): MenuItem => ({ label: createLabel(t), icon: t.icon, run: () => create("document", parent, t.id) }),
       ),
+      ...(canImport(services.host)
+        ? [{ label: "Importar arquivo…", icon: "file-up", run: () => pickAndImport(services, parent) } as MenuItem]
+        : []),
       { label: "Nova pasta", icon: "folder-plus", run: () => create("folder", parent) },
       { label: "Novo projeto", icon: "package-plus", run: () => create("project", parent) },
     ];
@@ -228,6 +232,16 @@ export function Explorer(): ReactElement {
     event.preventDefault();
     event.stopPropagation();
     setDropTarget(null);
+    // Arquivos do computador: viram itens do Space (ADR-040), na pasta do alvo.
+    if (event.dataTransfer.files.length > 0 && !event.dataTransfer.types.includes("application/x-morphea-node")) {
+      const parent: ParentId = !target ? null : target.kind === "document" ? (tree.parentOf.get(target.id) ?? null) : target.id;
+      void importFiles(services, [...event.dataTransfer.files], parent).then((ids) => {
+        if (parent) ui.toggleExpanded(parent, true);
+        const [first] = ids;
+        if (first) setSelected(first);
+      });
+      return;
+    }
     const id = event.dataTransfer.getData("application/x-morphea-node");
     if (!id || id === target?.id) return;
     tryRun(() => {
@@ -242,9 +256,10 @@ export function Explorer(): ReactElement {
   };
 
   const allowDrop = (event: DragEvent, key: string) => {
-    if (!event.dataTransfer.types.includes("application/x-morphea-node")) return;
+    const files = event.dataTransfer.types.includes("Files");
+    if (!event.dataTransfer.types.includes("application/x-morphea-node") && !files) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
+    event.dataTransfer.dropEffect = files ? "copy" : "move";
     if (dropTarget !== key) setDropTarget(key);
   };
 

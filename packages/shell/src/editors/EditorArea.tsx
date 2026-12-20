@@ -16,6 +16,7 @@ import { MarkdownView } from "./MarkdownView";
 import { Icon, useServices, useTree, useUi, type OpenOptions, type WorkbenchServices } from "../workbench/services";
 import { DocumentHeader } from "../header/DocumentHeader";
 import { documentOptions, documentStyle } from "../header/DocumentOptions";
+import { canImport, creatableTypes, pickAndImport } from "../assets/import";
 import { CoverPicker } from "../header/CoverPicker";
 import { IconPicker } from "../header/IconPicker";
 import { ContextMenu } from "../workbench/ContextMenu";
@@ -170,6 +171,10 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
                       throw error;
                     }),
                   url: (ref: string) => services.assets.url(ref),
+                  download: (ref: string, name: string) =>
+                    services.assets.download(ref, name).catch((error: unknown) => {
+                      services.ui.toast(error instanceof Error ? error.message : "Não foi possível salvar a cópia", "error");
+                    }),
                 },
               }
             : {}),
@@ -426,7 +431,7 @@ function DocumentTab(props: IDockviewPanelHeaderProps<DocumentPanelParams>): Rea
 function Watermark(_props: IWatermarkPanelProps): ReactElement {
   const services = useServices();
   const { host, session, isMac } = services;
-  const types = host.documentTypes.all();
+  const types = creatableTypes(host);
   const keys = services.keybindings();
   const shortcut = (id: string) => {
     const k = keys.keybindingFor(id);
@@ -443,6 +448,9 @@ function Watermark(_props: IWatermarkPanelProps): ReactElement {
         {types.map((t) => (
           <WatermarkAction key={t.id} icon={t.icon} label={createLabel(t)} onClick={() => create(t.id, t.title)} />
         ))}
+        {canImport(host) && (
+          <WatermarkAction icon="file-up" label="Importar arquivo" onClick={() => pickAndImport(services, null)} />
+        )}
         <WatermarkAction icon="search" label="Abrir documento" hint={shortcut("workbench.quickOpen")} onClick={() => void host.executeCommand("workbench.quickOpen")} />
         <WatermarkAction icon="command" label="Paleta de comandos" hint={shortcut("workbench.commandPalette")} onClick={() => void host.executeCommand("workbench.commandPalette")} />
       </div>

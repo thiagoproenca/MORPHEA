@@ -4,6 +4,7 @@ import { defaultDocumentType, MARKDOWN_VIEW_TYPES, NOTE_DOCUMENT_TYPE } from "./
 import type { CommandDefinition } from "@morphea/plugin-api";
 import { toggleMarkdownView, type DocumentPanelParams } from "../editors/EditorArea";
 import { exportSpaceToFile } from "../export/run";
+import { canImport, pickAndImport } from "../assets/import";
 import type { WorkbenchServices } from "./services";
 
 /**
@@ -98,6 +99,19 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
       icon: "x",
       isEnabled: hasEditor,
       run: () => services.dock.api?.closeAllGroups(),
+    },
+    {
+      id: "explorer.importFile",
+      title: "Importar arquivo para o Space",
+      category: "Explorador",
+      icon: "file-up",
+      isEnabled: () => canImport(host),
+      run: () => {
+        // Na pasta do documento aberto, como "Nova página" ao lado dele.
+        const docId = (services.dock.api?.activePanel?.params as DocumentPanelParams | undefined)?.docId;
+        const parent = docId ? (session.tree.resolved().parentOf.get(docId) ?? null) : null;
+        pickAndImport(services, parent);
+      },
     },
     {
       id: "explorer.newDocument",
