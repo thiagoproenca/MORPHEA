@@ -22,7 +22,7 @@ import { registerWorkbenchCommands } from "./commands";
 import { installKeyboard } from "./keyboard";
 import { ConfirmDialog, Toasts } from "./Overlays";
 import { ServicesProvider, useServices, useUi, type WorkbenchServices } from "./services";
-import { LayoutDialog } from "./LayoutDialog";
+import { SettingsDialog } from "../settings/SettingsDialog";
 import { effectiveMode, NARROW_WIDTH, SidePanel, SideBarStrip, useDisposition, useNarrow, WindowBar } from "./Sidebar";
 import { UiStore } from "./store";
 import { Welcome } from "./Welcome";
@@ -345,7 +345,7 @@ function Frame({ onDockReady }: { onDockReady(api: DockviewApi): void }): ReactE
       {show && <InformationBar />}
       {focusMode && <FocusExit />}
       <CommandPalette />
-      <LayoutDialog />
+      <SettingsDialog />
       <ConfirmDialog />
       <Welcome />
       <Toasts />
@@ -364,7 +364,7 @@ function FloatingScrim(props: { narrow: boolean; leftMode: SideMode; rightMode: 
   }, [ui, props.leftMode, props.rightMode]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !ui.get().palette && !ui.get().confirm && !ui.get().layoutDialog) close();
+      if (e.key === "Escape" && !ui.get().palette && !ui.get().confirm && !ui.get().settings) close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

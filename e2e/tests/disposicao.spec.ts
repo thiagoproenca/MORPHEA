@@ -7,7 +7,7 @@ async function openLayout(page: Page) {
   await page.keyboard.press("ControlOrMeta+Shift+P");
   await page.keyboard.type("disposição da janela");
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Disposição da janela" });
+  const dialog = page.getByRole("dialog", { name: "Configurações" });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -20,7 +20,7 @@ test("barra de vistas na borda da janela: fica fora da lateral e recolhe a later
   await createSpace(page, "Faculdade");
   const dialog = await openLayout(page);
   await dialog.getByRole("radio", { name: "Na borda da janela" }).click();
-  await dialog.getByRole("button", { name: "Pronto" }).click();
+  await dialog.getByRole("button", { name: "Fechar" }).click();
 
   const bar = await leftBar(page).boundingBox();
   const panel = await leftPanel(page).boundingBox();
@@ -53,7 +53,7 @@ test("vistas livres: Backlinks vai para a esquerda e continua lá depois de reca
   await openDocument(page, "P1");
   const dialog = await openLayout(page);
   await dialog.getByRole("radiogroup", { name: "Lateral de “Backlinks”" }).getByRole("radio", { name: "Esquerda" }).click();
-  await dialog.getByRole("button", { name: "Pronto" }).click();
+  await dialog.getByRole("button", { name: "Fechar" }).click();
   await leftBar(page).getByRole("button", { name: "Backlinks" }).click();
   await expect(leftPanel(page).getByText("Nada aponta para “P1” ainda.")).toBeVisible();
   await leftBar(page).getByRole("button", { name: "Explorador" }).click();
@@ -65,7 +65,7 @@ test("vistas livres: Backlinks vai para a esquerda e continua lá depois de reca
   // Restaurar volta tudo ao padrão.
   const again = await openLayout(page);
   await again.getByRole("button", { name: "Restaurar disposição padrão" }).click();
-  await again.getByRole("button", { name: "Pronto" }).click();
+  await again.getByRole("button", { name: "Fechar" }).click();
   await expect(leftBar(page).getByRole("button", { name: "Backlinks" })).toHaveCount(0);
 });
 
@@ -75,7 +75,7 @@ test("lateral flutuante: abre por cima dos editores, recolhe com Esc e ao clicar
   await newDocument(page, "P1");
   const dialog = await openLayout(page);
   await dialog.getByRole("radiogroup", { name: "Lateral esquerda" }).getByRole("radio", { name: "Flutuante" }).click();
-  await dialog.getByRole("button", { name: "Pronto" }).click();
+  await dialog.getByRole("button", { name: "Fechar" }).click();
   await expect(leftPanel(page)).toHaveAttribute("data-floating", "true");
 
   // Flutuante não empurra os editores: eles começam na borda da janela.
@@ -97,7 +97,7 @@ test("barra que quebra linha pode ser recolhida e expandida; o estado fica salvo
   const dialog = await openLayout(page);
   await dialog.getByRole("radio", { name: "Faixa em cima, em toda a largura" }).click();
   await dialog.getByRole("radiogroup", { name: "Lateral de “Backlinks”" }).getByRole("radio", { name: "Esquerda" }).click();
-  await dialog.getByRole("button", { name: "Pronto" }).click();
+  await dialog.getByRole("button", { name: "Fechar" }).click();
 
   // Janela bem estreita: a faixa (só com vistas da esquerda) não comporta as três numa linha.
   await page.setViewportSize({ width: 100, height: 700 });

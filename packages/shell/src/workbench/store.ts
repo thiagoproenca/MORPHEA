@@ -9,8 +9,8 @@ export interface UiState {
   leftView: string;
   /** Vista ativa no painel lateral direito. */
   rightView: string;
-  /** Janela "Disposição da janela" aberta (ADR-036). */
-  layoutDialog: boolean;
+  /** Configurações abertas (ADR-039), na seção indicada. */
+  settings: { section: string } | null;
   /** Muda a cada pedido de foco no campo da Busca (Ctrl+Shift+F). */
   searchFocus: number;
   /** O que está escrito na Busca; continua ao trocar de vista. */
@@ -65,7 +65,7 @@ export function initialUiState(): UiState {
     focusMode: false,
     leftView: "workbench.explorer",
     rightView: "",
-    layoutDialog: false,
+    settings: null,
     searchFocus: 0,
     searchQuery: "",
     markdownPanels: [],

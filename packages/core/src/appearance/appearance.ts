@@ -15,7 +15,12 @@ export const APPEARANCE_SETTINGS: readonly SettingDefinition[] = [
     id: "appearance.theme",
     title: "Tema",
     description: "Claro, escuro ou seguir o sistema.",
-    schema: { type: "enum", default: "system", options: ["system", "light", "dark"] },
+    schema: {
+      type: "enum",
+      default: "system",
+      options: ["system", "light", "dark"],
+      optionLabels: { system: "Seguir o sistema", light: "Claro", dark: "Escuro" },
+    },
   },
   {
     id: "appearance.communityTheme",
@@ -26,12 +31,19 @@ export const APPEARANCE_SETTINGS: readonly SettingDefinition[] = [
   {
     id: "appearance.accentColor",
     title: "Cor de destaque",
+    description: "Cor de botões, seleção, links e itens ativos.",
     schema: { type: "color", default: "#7c5cff" },
   },
   {
     id: "appearance.density",
     title: "Densidade",
-    schema: { type: "enum", default: "normal", options: ["compact", "normal", "comfortable"] },
+    description: "Espaço entre linhas e itens da interface.",
+    schema: {
+      type: "enum",
+      default: "normal",
+      options: ["compact", "normal", "comfortable"],
+      optionLabels: { compact: "Compacta", normal: "Normal", comfortable: "Confortável" },
+    },
   },
   {
     id: "appearance.uiFontSize",
@@ -41,6 +53,7 @@ export const APPEARANCE_SETTINGS: readonly SettingDefinition[] = [
   {
     id: "editor.fontSize",
     title: "Tamanho do texto dos documentos",
+    section: "editor",
     schema: { type: "number", default: 16, min: 10, max: 32, integer: true },
   },
   {

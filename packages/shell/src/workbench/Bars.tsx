@@ -29,7 +29,7 @@ export function TaskBar(): ReactElement {
       <ToolbarButton label="Mostrar ou ocultar o painel direito" active={rightVisible} onClick={() => void host.executeCommand("workbench.toggleRightPanel")}>
         <PanelRight size={16} strokeWidth={1.75} />
       </ToolbarButton>
-      <ToolbarButton label="Configurações" onClick={() => ui.update({ palette: { mode: "commands", query: "Preferências: " } })}>
+      <ToolbarButton label="Configurações" onClick={() => void host.executeCommand("workbench.settings")}>
         <Settings2 size={16} strokeWidth={1.75} />
       </ToolbarButton>
     </header>

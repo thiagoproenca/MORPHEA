@@ -13,7 +13,13 @@ export type SettingSchema =
   | { type: "boolean"; default: boolean }
   | { type: "number"; default: number; min?: number; max?: number; integer?: boolean }
   | { type: "string"; default: string; maxLength?: number }
-  | { type: "enum"; default: string; options: readonly string[] }
+  | {
+      type: "enum";
+      default: string;
+      options: readonly string[];
+      /** Como cada opção aparece na tela de Configurações; sem rótulo, o próprio valor. */
+      optionLabels?: Readonly<Record<string, string>>;
+    }
   /** Cor hexadecimal: #rgb ou #rrggbb. */
   | { type: "color"; default: string }
   | { type: "string-list"; default: readonly string[]; maxItems?: number };
@@ -26,6 +32,11 @@ export interface SettingDefinition {
   readonly schema: SettingSchema;
   /** Onde a configuração pode ser definida. Padrão: usuário e Space. */
   readonly scopes?: readonly SettingScope[];
+  /**
+   * Seção da tela de Configurações (ADR-039). Sem ela, vale a área do id:
+   * "appearance" vai para Aparência, um plugin vai para Plugins.
+   */
+  readonly section?: string;
 }
 
 const ID = /^[a-z][a-zA-Z0-9-]*(\.[a-zA-Z0-9-]+)+$/;

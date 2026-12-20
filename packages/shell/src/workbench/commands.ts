@@ -207,7 +207,15 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
       title: "Disposição da janela",
       category: "Preferências",
       icon: "layout-dashboard",
-      run: () => ui.update({ layoutDialog: true, palette: null }),
+      run: () => ui.update({ settings: { section: "layout" }, palette: null }),
+    },
+    {
+      id: "workbench.settings",
+      title: "Abrir configurações",
+      category: "Preferências",
+      icon: "settings",
+      keybinding: "Mod+,",
+      run: () => ui.update((s) => ({ settings: { section: s.settings?.section ?? "appearance" }, palette: null })),
     },
     {
       id: "workbench.resetLayout",

@@ -112,3 +112,27 @@ describe("Settings: camadas", () => {
     expect(s.get("a.lista")).toEqual(["x"]);
   });
 });
+
+describe("aplicar o JSON editado (ADR-039)", () => {
+  it("troca a camada e marca para gravar; valor inválido não muda nada", async () => {
+    const { Settings } = await import("../src/settings/settings");
+    const settings = new Settings();
+    settings.register({ id: "a.x", title: "X", schema: { type: "number", default: 1, min: 0 } });
+    settings.register({ id: "a.y", title: "Y", schema: { type: "boolean", default: false }, scopes: ["user"] });
+    settings.set("a.x", 5, "user");
+    const changed: string[] = [];
+    settings.events.on("settings.layerChanged", ({ scope }) => changed.push(scope));
+
+    expect(settings.applyLayer("user", { "a.x": -1, "a.y": true })).toEqual([
+      { id: "a.x", scope: "user", reason: "mínimo 0" },
+    ]);
+    expect(settings.get("a.x")).toBe(5);
+    expect(settings.applyLayer("space", { "a.y": true })[0]?.reason).toContain("escopo");
+
+    expect(settings.applyLayer("user", { "a.y": true, "outro.plugin": 3 })).toEqual([]);
+    expect(settings.get("a.x")).toBe(1);
+    expect(settings.get("a.y")).toBe(true);
+    expect(settings.layer("user")).toEqual({ "a.y": true, "outro.plugin": 3 });
+    expect(changed).toEqual(["user"]);
+  });
+});
