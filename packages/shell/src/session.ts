@@ -6,6 +6,14 @@ import type { Y } from "@morphea/plugin-api";
  * do armazenamento (`store-yjs` + `store-web` ou `store-fs`); o shell não
  * conhece nenhum dos dois (regra de fronteira).
  */
+/** Bytes dos anexos, guardados por hash na pasta do Space (ADR-040). */
+export interface SessionAssets {
+  /** Guarda e devolve a referência "asset:<hash>". Falha acima do limite, com mensagem para a pessoa. */
+  put(bytes: Uint8Array, name: string, mime: string): Promise<string>;
+  read(hash: string): Promise<Uint8Array | null>;
+  info(hash: string): { readonly name: string; readonly mime: string; readonly size: number } | null;
+}
+
 export interface SpaceSession {
   readonly id: string;
   readonly name: string;
@@ -18,6 +26,8 @@ export interface SpaceSession {
   readonly saveError?: unknown;
   onSaveState(listener: (payload: SaveEvents["save.state"]) => void): Unsubscribe;
   openDocument(id: string): Promise<{ readonly doc: Y.Doc; release(): Promise<void> }>;
+  /** Anexos e arquivos do Space (ADR-040). Ausente, o Space não aceita anexos. */
+  readonly assets?: SessionAssets;
   flush(): Promise<void>;
   /**
    * O shell registra aqui o que ele mesmo grava (o layout), para o app

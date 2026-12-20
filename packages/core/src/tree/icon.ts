@@ -21,6 +21,11 @@ export function parseIcon(icon: string | undefined): ItemIcon | null {
   return null;
 }
 
+/** Capa válida: anexo do Space ou cor da galeria (ADR-040). */
+export function isValidCover(cover: string): boolean {
+  return /^asset:[0-9a-f]{64}$/.test(cover) || /^color:[a-z0-9-]{1,32}$/.test(cover);
+}
+
 export function isValidIcon(icon: string): boolean {
   return parseIcon(icon) !== null;
 }

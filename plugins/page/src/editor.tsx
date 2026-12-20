@@ -34,7 +34,7 @@ function useScheme(doc: Document): Scheme {
 
 function Page(props: { context: EditorContext; onEditor(editor: PageEditor): void }): ReactElement {
   const { context } = props;
-  const editor = useCreateBlockNote(pageEditorOptions(context.doc, context.node.name), [context.doc]);
+  const editor = useCreateBlockNote(pageEditorOptions(context.doc, context.node.name, context.assets), [context.doc]);
   // O link é desenhado pelo BlockNote fora desta árvore: acha o app por aqui.
   linkHosts.set(editor, { workspace: context.workspace, node: context.node });
   useEffect(() => props.onEditor(editor), [editor, props]);

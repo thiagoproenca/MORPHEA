@@ -4,7 +4,7 @@ import { strToU8, zipSync, type Zippable } from "fflate";
 import { metadataOwner } from "../metadata/Metadata";
 import type { SpaceSession } from "../session";
 import { frontmatter } from "./frontmatter";
-import { buildExportPlan, safeName, type ExportPlan } from "./plan";
+import { ATTACHMENTS_DIR, buildExportPlan, safeName, type ExportPlan } from "./plan";
 
 /** Conteúdo de um documento exportado; Markdown já com o frontmatter. */
 export async function exportDocument(
@@ -23,7 +23,10 @@ export async function exportDocument(
     if (typeof body !== "string" || exporter.extension !== "md") return body;
     // A página associada mostra as propriedades da estrutura (ADR-030).
     const owner = tree.nodes.get(metadataOwner(tree, id));
-    return frontmatter(owner?.properties, session.tree.propertyTypes(), plan.context) + body;
+    // Capa com imagem: o arquivo vai para anexos/ (ADR-040). Cor não tem como ir.
+    const cover = node.cover ? plan.context.attachment?.(node.cover) : null;
+    const extra = cover ? [`cover: ${JSON.stringify(`[[${cover}]]`)}`] : [];
+    return frontmatter(owner?.properties, session.tree.propertyTypes(), plan.context, extra) + body;
   } finally {
     await handle.release();
   }
@@ -32,7 +35,7 @@ export async function exportDocument(
 /** Um documento sozinho, para a visão Markdown: com os links como na exportação. */
 export async function documentMarkdown(session: SpaceSession, host: PluginHost, id: NodeId): Promise<string | null> {
   const tree = session.tree.resolved();
-  const plan = buildExportPlan(tree, host, session.name);
+  const plan = buildExportPlan(tree, host, session.name, session.assets);
   const out = await exportDocument(session, host, tree, plan, id);
   return typeof out === "string" ? out : null;
 }
@@ -52,7 +55,7 @@ export interface SpaceExport {
 export async function exportSpace(session: SpaceSession, host: PluginHost): Promise<SpaceExport> {
   const tree = session.tree.resolved();
   const root = safeName(session.name);
-  const plan = buildExportPlan(tree, host, session.name);
+  const plan = buildExportPlan(tree, host, session.name, session.assets);
   const files: Zippable = {};
   const skipped = plan.skipped.map((n) => n.name);
   let documents = 0;
@@ -65,6 +68,12 @@ export async function exportSpace(session: SpaceSession, host: PluginHost): Prom
     } catch {
       skipped.push(tree.nodes.get(id)?.name ?? id);
     }
+  }
+  // Os anexos citados pelos documentos exportados, com o nome original.
+  for (const [hash, name] of plan.attachments) {
+    const bytes = await session.assets?.read(hash);
+    if (bytes) files[`${root}/${ATTACHMENTS_DIR}/${name}`] = bytes;
+    else skipped.push(name);
   }
   if (documents === 0) files[`${root}/`] = {};
   return { fileName: `${root}.zip`, zip: zipSync(files, { level: 6 }), documents, skipped };

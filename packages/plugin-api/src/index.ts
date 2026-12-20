@@ -28,6 +28,7 @@ export type {
   DocumentSummary,
   DocumentTypeDefinition,
   EditorContext,
+  DocumentAssets,
   EditorInstance,
   ExportContext,
   IndexedContent,

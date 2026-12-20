@@ -7,6 +7,7 @@ import {
   type PropertyValue,
   type TreeNode,
   type TreeStore,
+  isValidCover,
   isValidIcon,
   DOCUMENT_FONTS,
   PROPERTY_VISIBILITIES,
@@ -42,6 +43,8 @@ const OPTIONAL_FIELDS = [
   "smallText",
   "font",
   "locked",
+  "cover",
+  "coverY",
 ] as const satisfies readonly Field[];
 
 /**
@@ -237,6 +240,10 @@ function readNode(id: string, map: unknown): TreeNode | undefined {
     if (map.get("fullWidth") === true) node.fullWidth = true;
     if (map.get("smallText") === true) node.smallText = true;
     if (map.get("locked") === true) node.locked = true;
+    const cover = map.get("cover");
+    if (typeof cover === "string" && isValidCover(cover)) node.cover = cover;
+    const coverY = map.get("coverY");
+    if (typeof coverY === "number" && coverY >= 0 && coverY <= 100) node.coverY = coverY;
     const font = map.get("font");
     if (typeof font === "string" && (DOCUMENT_FONTS as readonly string[]).includes(font)) node.font = font as DocumentFont;
   } else {

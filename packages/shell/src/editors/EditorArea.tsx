@@ -16,6 +16,7 @@ import { MarkdownView } from "./MarkdownView";
 import { Icon, useServices, useTree, useUi, type OpenOptions, type WorkbenchServices } from "../workbench/services";
 import { DocumentHeader } from "../header/DocumentHeader";
 import { documentOptions, documentStyle } from "../header/DocumentOptions";
+import { CoverPicker } from "../header/CoverPicker";
 import { IconPicker } from "../header/IconPicker";
 import { ContextMenu } from "../workbench/ContextMenu";
 import { ItemIcon } from "../header/ItemIcon";
@@ -115,6 +116,7 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
   const locked = node?.locked === true;
   const readOnly = trashed || locked;
   const [iconPicker, setIconPicker] = useState<DOMRect | null>(null);
+  const [coverPicker, setCoverPicker] = useState<DOMRect | null>(null);
   const [options, setOptions] = useState<{ x: number; y: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   // `props.api.getParameters()` volta vazio dentro do painel no dockview 8:
@@ -153,7 +155,25 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
           return;
         }
         release = handle.release;
-        instance = type.mount(container, { doc: handle.doc, node, readOnly, workspace });
+        instance = type.mount(container, {
+          doc: handle.doc,
+          node,
+          readOnly,
+          workspace,
+          // Anexos (ADR-040): passar do limite ou falhar ao gravar avisa a pessoa.
+          ...(services.assets.available
+            ? {
+                assets: {
+                  upload: (file: File) =>
+                    services.assets.upload(file).catch((error: unknown) => {
+                      services.ui.toast(error instanceof Error ? error.message : "Não foi possível enviar o arquivo", "error");
+                      throw error;
+                    }),
+                  url: (ref: string) => services.assets.url(ref),
+                },
+              }
+            : {}),
+        });
         editors.set(props.api.id, { node, docType, instance });
         // Editar fixa a aba provisória. Só conta mudança feita com o foco no
         // editor: o ajuste que um editor faz ao abrir um documento vazio, ou
@@ -248,8 +268,24 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
           items={documentOptions(services, node, {
             readOnly,
             openIconPicker: () => setIconPicker(new DOMRect(options.x, options.y, 0, 0)),
+            openCoverPicker: () => setCoverPicker(new DOMRect(options.x, options.y, 208, 0)),
             ...(canShowMarkdown ? { markdown: { on: showMarkdown, toggle: () => toggleMarkdownView(services, props.api.id) } } : {}),
           })}
+        />
+      )}
+      {coverPicker && (
+        <CoverPicker
+          anchor={coverPicker}
+          canUpload={services.assets.available}
+          onPick={(cover) => session.tree.setCover(docId, cover)}
+          onUpload={(file) => {
+            // Vira anexo do documento (ADR-040); passar do limite avisa e não muda nada.
+            services.assets.upload(file).then(
+              (ref) => session.tree.setCover(docId, ref),
+              (error: unknown) => services.ui.toast(error instanceof Error ? error.message : "Não foi possível enviar a imagem", "error"),
+            );
+          }}
+          onClose={() => setCoverPicker(null)}
         />
       )}
       {iconPicker && (
@@ -277,6 +313,7 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
               readOnly={readOnly}
               onLeave={() => editors.get(props.api.id)?.instance.focus?.()}
               onOpenIconPicker={setIconPicker}
+              onOpenCoverPicker={setCoverPicker}
             />
           )}
           {type && state !== "error" && <Metadata docId={docId} readOnly={readOnly} />}

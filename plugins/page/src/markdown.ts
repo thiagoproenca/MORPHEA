@@ -270,6 +270,14 @@ class Writer {
         push(`${indent}${fence}${language === "text" ? "" : language}\n${body}\n${indent}${fence}`);
         return null;
       }
+      case "image":
+      case "video":
+      case "audio":
+      case "file": {
+        const media = this.media(el, indent);
+        if (media !== null) push(media);
+        return null;
+      }
       case "divider":
         push(`${indent}---`);
         return null;
@@ -284,6 +292,32 @@ class Writer {
         return null;
       }
     }
+  }
+
+  /**
+   * Imagem, vídeo, áudio e arquivo (ADR-040). Anexo do Space vira
+   * `![[foto.png]]` (o arquivo vai para anexos/ na exportação); um arquivo
+   * qualquer, `[[relatorio.zip]]`. Endereço da web: link de Markdown comum.
+   * A legenda vem na linha de baixo, em itálico.
+   */
+  private media(el: Y.XmlElement, indent: string): string | null {
+    const url = String(el.getAttribute("url") ?? "");
+    const name = String(el.getAttribute("name") ?? "");
+    const caption = String(el.getAttribute("caption") ?? "");
+    const embed = el.nodeName !== "file";
+    let line: string;
+    if (url.startsWith("asset:")) {
+      const file = this.context.attachment?.(url) ?? (name || "anexo");
+      line = `${embed ? "!" : ""}[[${file}]]`;
+    } else if (url === "") {
+      // Bloco ainda sem arquivo: fica de fora, ou só a legenda.
+      return caption ? `${indent}*${escapeText(caption)}*` : null;
+    } else {
+      const label = escapeText(caption || name || url);
+      line = `${el.nodeName === "image" ? "!" : ""}[${label}](${url.replace(/[()\s]/g, encodeURIComponent)})`;
+      if (el.nodeName === "image") return `${indent}${line}`;
+    }
+    return caption && url.startsWith("asset:") ? `${indent}${line}\n${indent}*${escapeText(caption)}*` : `${indent}${line}`;
   }
 
   private table(table: Y.XmlElement, indent: string): string {

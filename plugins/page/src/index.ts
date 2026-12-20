@@ -41,7 +41,7 @@ export default definePlugin({
     id: "page",
     name: "Página",
     version: "0.1.0",
-    minApiVersion: "0.2.2",
+    minApiVersion: "0.2.3",
     description: "Documentos em blocos, como no Notion: títulos, listas, tarefas, código, citações e tabelas.",
     author: "MORPHÈA",
   },

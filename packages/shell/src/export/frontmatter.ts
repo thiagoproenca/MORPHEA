@@ -25,10 +25,12 @@ export function frontmatter(
   properties: Readonly<Record<string, PropertyValue>> | undefined,
   types: ReadonlyMap<string, PropertyType>,
   context: ExportContext,
+  /** Linhas do próprio documento antes das propriedades, já em YAML (ex.: a capa). */
+  extra: readonly string[] = [],
 ): string {
   const entries = Object.entries(properties ?? {});
-  if (entries.length === 0) return "";
-  const lines = ["---"];
+  if (entries.length === 0 && extra.length === 0) return "";
+  const lines = ["---", ...extra];
   for (const [name, stored] of entries) {
     const type = types.get(name) ?? "text";
     const read = readAs(stored, type);

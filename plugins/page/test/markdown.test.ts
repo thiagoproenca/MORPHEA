@@ -114,3 +114,38 @@ describe("Página → Markdown", () => {
     expect(pageToMarkdown(new Y.Doc().getXmlFragment(FRAGMENT_KEY))).toBe("");
   });
 });
+
+describe("anexos no Markdown (ADR-040)", () => {
+  function media(type: string, attrs: Record<string, string>): Y.XmlFragment {
+    const doc = new Y.Doc();
+    const fragment = doc.getXmlFragment(FRAGMENT_KEY);
+    const group = new Y.XmlElement("blockGroup");
+    const container = new Y.XmlElement("blockContainer");
+    const block = new Y.XmlElement(type);
+    fragment.insert(0, [group]);
+    group.insert(0, [container]);
+    container.insert(0, [block]);
+    for (const [k, v] of Object.entries(attrs)) block.setAttribute(k, v);
+    return fragment;
+  }
+  const hash = "a".repeat(64);
+  const context = { linkText: (l: { name: string }) => l.name, attachment: (ref: string) => (ref === `asset:${hash}` ? "foto.png" : null) };
+
+  it("anexo do Space vira ![[nome]]; arquivo qualquer, [[nome]]; legenda em itálico embaixo", () => {
+    expect(pageToMarkdown(media("image", { url: `asset:${hash}`, caption: "Diagrama ER" }), context)).toBe(
+      "![[foto.png]]\n*Diagrama ER*\n",
+    );
+    expect(pageToMarkdown(media("file", { url: `asset:${hash}`, name: "foto.png" }), context)).toBe("[[foto.png]]\n");
+    expect(pageToMarkdown(media("video", { url: `asset:${hash}` }), context)).toBe("![[foto.png]]\n");
+  });
+
+  it("endereço da web vira link de Markdown; bloco sem arquivo fica de fora", () => {
+    expect(pageToMarkdown(media("image", { url: "https://x.org/a.png", caption: "Logo" }), context)).toBe(
+      "![Logo](https://x.org/a.png)\n",
+    );
+    expect(pageToMarkdown(media("audio", { url: "https://x.org/a.mp3", name: "aula.mp3" }), context)).toBe(
+      "[aula.mp3](https://x.org/a.mp3)\n",
+    );
+    expect(pageToMarkdown(media("image", { url: "" }), context)).toBe("");
+  });
+});

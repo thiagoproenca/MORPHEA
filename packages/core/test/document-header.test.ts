@@ -60,3 +60,20 @@ describe("visibilidade das propriedades (ADR-038)", () => {
     expect(() => tree.setPropertyVisibility("$outra", "pinned")).toThrow(TreeError);
   });
 });
+
+describe("capa (ADR-040)", () => {
+  it("anexo ou cor, posição de 0 a 100, só em documentos; tirar apaga a posição", () => {
+    const { tree } = makeTree();
+    const doc = tree.createDocument({ name: "Aula", docType: "page" });
+    const folder = tree.createStructure({ kind: "folder", name: "Provas" });
+    const ref = `asset:${"c".repeat(64)}`;
+    expect(tree.setCover(doc.id, ref, 140)).toMatchObject({ cover: ref, coverY: 100 });
+    expect(tree.setCover(doc.id, "color:ocean")).toMatchObject({ cover: "color:ocean", coverY: 100 });
+    expect(tree.setCover(doc.id, "color:ocean", 50)).not.toHaveProperty("coverY");
+    expect(() => tree.setCover(doc.id, "https://x.org/a.png")).toThrow(TreeError);
+    expect(() => tree.setCover(folder.id, "color:ocean")).toThrow(TreeError);
+    const removed = tree.setCover(doc.id, null);
+    expect(removed).not.toHaveProperty("cover");
+    expect(removed.editedAt).toBeDefined();
+  });
+});

@@ -50,6 +50,7 @@ function sessionFrom(
     onSaveState: (listener) => space.onSaveState(listener),
     openDocument: (id) => space.openDocument(id),
     flush: () => space.flush(),
+    assets: space.assets,
   };
 }
 

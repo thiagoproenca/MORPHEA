@@ -14,7 +14,7 @@ import {
   type PropertyVisibility,
 } from "../properties/types";
 import { TreeError } from "./errors";
-import { isValidIcon } from "./icon";
+import { isValidCover, isValidIcon } from "./icon";
 import { resolveTree, type Repair, type ResolvedTree } from "./resolve";
 import type { TreeStore } from "./store";
 import { DOCUMENT_FONTS, type ContainerKind, type DocumentDisplay, type NodeId, type ParentId, type TreeNode } from "./types";
@@ -214,6 +214,35 @@ export class SpaceTree {
     const stored = visibility === defaultVisibility(valid) ? null : visibility;
     this.store.transact(() => this.store.setPropertyVisibility(valid, stored));
     this.events.emit("tree.changed", { ids: [] });
+  }
+
+  /**
+   * Capa do documento (ADR-040): `null` tira. `y` é a posição vertical da
+   * imagem (0 a 100). Conta como edição, como trocar o ícone.
+   */
+  setCover(id: NodeId, cover: string | null, y?: number): TreeNode {
+    const node = this.require(id);
+    if (node.kind !== "document") throw new TreeError("not-a-document", "Só documentos têm capa");
+    if (cover !== null && !isValidCover(cover)) throw new TreeError("invalid-display", "Capa inválida");
+    const updated: TreeNode = { ...node };
+    if (cover === null) {
+      delete updated.cover;
+      delete updated.coverY;
+    } else {
+      updated.cover = cover;
+      if (y !== undefined) {
+        if (!Number.isFinite(y)) throw new TreeError("invalid-display", "Posição da capa inválida");
+        const clamped = Math.round(Math.min(100, Math.max(0, y)));
+        if (clamped === 50) delete updated.coverY;
+        else updated.coverY = clamped;
+      }
+    }
+    if (updated.cover === node.cover && updated.coverY === node.coverY) return node;
+    const time = this.now();
+    updated.updatedAt = time;
+    updated.editedAt = time;
+    this.write([updated]);
+    return updated;
   }
 
   /**

@@ -12,6 +12,7 @@ import {
 } from "@morphea/core";
 import * as Y from "yjs";
 import { AutoSaver, type AutoSaveOptions } from "./autosave";
+import { AssetStore, referencesIn } from "./assets";
 import { YTreeStore } from "./tree-store";
 
 /** Versão do formato da pasta do Space. Sobe quando o formato mudar de forma incompatível. */
@@ -121,11 +122,16 @@ export async function openSpace(store: SpaceStore, options: OpenSpaceOptions = {
   // Arquivos de documentos que não existem mais (apagados de vez aqui ou
   // antes desta versão) saem da pasta. Falhar aqui não impede abrir o Space.
   await space.collectGarbage().catch(() => undefined);
+  // Anexos que nenhum documento cita há 30 dias (ADR-040). Só ao abrir: no
+  // meio do uso, desfazer pode trazer de volta uma imagem apagada.
+  await space.collectAssets().catch(() => undefined);
   return space;
 }
 
 export class YjsSpace {
   readonly tree: SpaceTree;
+  /** Anexos e arquivos do Space (ADR-040). */
+  readonly assets: AssetStore;
   private readonly saver: AutoSaver;
   private readonly documents = new Map<NodeId, Promise<OpenDocument>>();
   private readonly journal: RecoveryJournal | null;
@@ -159,6 +165,7 @@ export class YjsSpace {
       if (origin !== LOAD_ORIGIN) this.saver.markDirty(SPACE_FILE);
     });
     this.tree = new SpaceTree(new YTreeStore(doc), options.tree);
+    this.assets = new AssetStore(store, doc, this.clock);
     // Item apagado de vez: o arquivo do conteúdo sai da pasta.
     this.tree.events.on("tree.changed", ({ ids }) => {
       if (this.closed) return;
@@ -288,6 +295,21 @@ export class YjsSpace {
       this.collecting = null;
     });
     return this.collecting;
+  }
+
+  /**
+   * Apaga anexos sem uso: procura "asset:<hash>" nos arquivos de todos os
+   * documentos que ainda existem (inclusive na lixeira) e no `space.yjs`.
+   */
+  async collectAssets(graceMs?: number): Promise<string[]> {
+    if (this.assets.all().length === 0 && (await this.store.list("assets/")).length === 0) return [];
+    const cited = new Set<string>();
+    referencesIn(Y.encodeStateAsUpdate(this.doc), cited);
+    for (const path of await this.store.list(DOCS_DIR)) {
+      const bytes = await this.store.read(path);
+      if (bytes) referencesIn(bytes, cited);
+    }
+    return this.assets.collect(cited, graceMs);
   }
 
   /** Grava agora tudo o que estiver pendente. */

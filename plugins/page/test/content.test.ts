@@ -53,8 +53,8 @@ describe("pageText: lê a Página direto do Yjs", () => {
     expect(pageText(new Y.Doc().getXmlFragment(FRAGMENT_KEY))).toEqual({ lines: [], headings: [], links: [] });
   });
 
-  it("o menu de blocos não oferece imagem, vídeo, áudio nem arquivo ainda", () => {
-    for (const media of ["image", "video", "audio", "file"]) expect(pageSchema.blockSchema).not.toHaveProperty(media);
+  it("o menu de blocos oferece imagem, vídeo, áudio e arquivo (ADR-040)", () => {
+    for (const media of ["image", "video", "audio", "file"]) expect(pageSchema.blockSchema).toHaveProperty(media);
     expect(pageSchema.blockSchema).toHaveProperty("table");
     expect(pageSchema.blockSchema).toHaveProperty("checkListItem");
   });

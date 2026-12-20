@@ -9,6 +9,7 @@ import { EditorArea, openDocumentIn, type DocumentPanelParams } from "../editors
 import { Explorer } from "../explorer/Explorer";
 import { Backlinks } from "../knowledge/Backlinks";
 import { followLink } from "../knowledge/follow";
+import { AssetUrls } from "../assets/assets";
 import { downloadFile } from "../export/download";
 import { LinkIndex } from "../knowledge/link-index";
 import { Search } from "../knowledge/Search";
@@ -65,6 +66,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
     const links = new LinkIndex(session, host);
     // Criada antes de começar a ler: recebe o conteúdo de cada documento lido.
     const search = new SearchIndex(session.tree, links);
+    const assets = new AssetUrls(session.assets);
     links.onRenamed = ({ to, links: count, documents }) =>
       ui.toast(
         `${count} ${count === 1 ? "link atualizado" : "links atualizados"} para “${to}” em ${documents} ${documents === 1 ? "documento" : "documentos"}`,
@@ -91,6 +93,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       editors: editorsRef.current,
       links,
       search,
+      assets,
       dock: dockRef.current,
       keybindings: () => host.keybindings(overrides),
       openDocument: (id, options) => openDocumentIn(s, id, options),
@@ -169,6 +172,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       installKeyboard(services),
       () => services.links.dispose(),
       () => services.search.dispose(),
+      () => services.assets.dispose(),
     ];
     void services.links.start();
     appearance.setSpaceColor(session.color);
