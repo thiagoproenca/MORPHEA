@@ -81,14 +81,17 @@ export interface IndexedContent {
 }
 
 export interface DocumentExporter {
-  /** Extensão sem ponto: "md", "canvas". */
+  /**
+   * Extensão sem ponto: "md", "canvas". Vazia: o nome do documento já tem a
+   * extensão ("relatorio.pdf"), como num arquivo do Space. API 0.2.4.
+   */
   readonly extension: string;
   readonly mimeType: string;
   /**
    * O conteúdo exportado, sem as propriedades: o app as põe no frontmatter.
    * `context` chega na exportação do Space e na visão Markdown (API 0.2.2).
    */
-  run(doc: Y.Doc, node: TreeNode, context?: ExportContext): string | Uint8Array;
+  run(doc: Y.Doc, node: TreeNode, context?: ExportContext): string | Uint8Array | Promise<string | Uint8Array>;
 }
 
 /** O que o app sabe na exportação e o plugin não. API 0.2.2. */
@@ -103,6 +106,8 @@ export interface ExportContext {
    * anexos/), ou `null` se a referência não for de um anexo do Space. API 0.2.3.
    */
   attachment?(ref: string): string | null;
+  /** Bytes de um anexo do Space, para exportar o arquivo como ele é. API 0.2.4. */
+  readAttachment?(ref: string): Promise<Uint8Array | null>;
 }
 
 /**
@@ -134,6 +139,8 @@ export interface DocumentAssets {
   upload(file: File): Promise<string>;
   /** Endereço para mostrar o anexo (imagem, vídeo, download). Outros endereços voltam como estão. */
   url(ref: string): Promise<string>;
+  /** Salva uma cópia do anexo no computador, com o nome dado. API 0.2.4. */
+  download?(ref: string, name: string): Promise<void>;
 }
 
 export interface EditorInstance extends Disposable {
@@ -167,6 +174,31 @@ export interface DocumentTypeDefinition {
    * IDs). Links com ID não precisam mudar. Retorna quantos mudaram. API 0.2.1.
    */
   renameLinks?(doc: Y.Doc, rename: LinkRename): number;
+  /**
+   * Este tipo guarda arquivos colocados no Space (ADR-040), como o "Arquivo"
+   * que mostra PDF e imagem. Quando a pessoa importa um arquivo, o app usa o
+   * tipo que o aceitar, cria o documento e chama `write`. API 0.2.4.
+   */
+  readonly importFile?: FileImporter;
+}
+
+/** Arquivo do computador que virou anexo do Space, para `importFile.write`. */
+export interface ImportedFile {
+  /** Referência "asset:<hash>" do anexo. */
+  readonly ref: string;
+  readonly name: string;
+  readonly mime: string;
+  readonly size: number;
+}
+
+export interface FileImporter {
+  /**
+   * Tipos MIME aceitos: "application/pdf", "image/*" ou "*\/*" para qualquer
+   * um. O app prefere o padrão mais específico entre os tipos instalados.
+   */
+  readonly accepts: readonly string[];
+  /** Grava no documento recém-criado o que ele precisa para mostrar o arquivo. */
+  write(doc: Y.Doc, file: ImportedFile): void;
 }
 
 /** Um documento renomeado, para `renameLinks`. */

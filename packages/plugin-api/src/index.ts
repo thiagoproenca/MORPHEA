@@ -31,6 +31,8 @@ export type {
   DocumentAssets,
   EditorInstance,
   ExportContext,
+  FileImporter,
+  ImportedFile,
   IndexedContent,
   LinkRef,
   LinkRename,

@@ -214,3 +214,31 @@ describe("anexos na exportação (ADR-040)", () => {
     expect(files["Faculdade/anexos/foto.png"]).toBe("bytes de aaaa");
   });
 });
+
+describe("arquivos do Space na exportação (ADR-040)", () => {
+  it("saem como são, com o nome do item; o link leva a extensão", async () => {
+    const { tree, session, host, docOf } = setup();
+    host.documentTypes.register({
+      id: "file",
+      title: "Arquivo",
+      icon: "file",
+      mount: () => ({ dispose() {} }),
+      importFile: { accepts: ["*/*"], write: () => undefined },
+      exporter: {
+        extension: "",
+        mimeType: "application/octet-stream",
+        run: async (doc, _node, context) => (await context?.readAttachment?.(doc.getText("ref").toString())) ?? new Uint8Array(),
+      },
+    });
+    const pdf = tree.createDocument({ name: "relatorio.pdf", docType: "file" });
+    tree.createDocument({ name: "relatorio.pdf", docType: "file" });
+    docOf(pdf.id).getText("ref").insert(0, `asset:${"a".repeat(64)}`);
+    const indice = tree.createDocument({ name: "Índice", docType: "page" });
+    docOf(indice.id).getArray<[string, string]>("links").push([[pdf.id, "relatorio.pdf"]]);
+    const result = await exportSpace(session, host);
+    const files = Object.fromEntries(Object.entries(unzipSync(result.zip)).map(([p, d]) => [p, strFromU8(d)]));
+    expect(Object.keys(files).sort()).toEqual(["Faculdade/relatorio (2).pdf", "Faculdade/relatorio.pdf", "Faculdade/Índice.md"]);
+    expect(files["Faculdade/relatorio.pdf"]).toBe("bytes de aaaa");
+    expect(files["Faculdade/Índice.md"]).toBe("[[relatorio.pdf]]\n");
+  });
+});

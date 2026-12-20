@@ -67,12 +67,21 @@ export function buildExportPlan(
   const extensionOf = (node: TreeNode) => host.documentTypes.get(node.docType ?? "")?.exporter?.extension;
 
   const place = (node: TreeNode, dir: string, folder: Folder, base: string) => {
-    const extension = extensionOf(node);
-    if (!extension) {
+    let extension = extensionOf(node);
+    if (extension === undefined) {
       skipped.push(node);
       return;
     }
-    files.set(node.id, `${dir}${folder.take(base, `.${extension}`)}.${extension}`);
+    // Extensão vazia: o nome já traz a dele ("relatorio.pdf", ADR-040).
+    if (extension === "") {
+      const dot = base.lastIndexOf(".");
+      if (dot > 0) {
+        extension = base.slice(dot + 1);
+        base = base.slice(0, dot);
+      }
+    }
+    const suffix = extension ? `.${extension}` : "";
+    files.set(node.id, `${dir}${folder.take(base, suffix)}${suffix}`);
   };
 
   const walk = (parent: ParentId, dir: string, folderName: string) => {
@@ -94,7 +103,8 @@ export function buildExportPlan(
 
   // Para cada arquivo, o caminho sem extensão, para os links.
   const stems = new Map<NodeId, string>();
-  for (const [id, path] of files) stems.set(id, path.replace(/\.[^./]+$/, ""));
+  // No Obsidian só o .md vale sem extensão no [[link]]; os outros levam a dela.
+  for (const [id, path] of files) stems.set(id, path.replace(/\.md$/, ""));
   const allStems = [...stems.values()].map(fold);
   const shortest = new Map<NodeId, string>();
   const linkPath = (id: NodeId): string | undefined => {
@@ -125,6 +135,10 @@ export function buildExportPlan(
       const resolved = resolveLink(tree, link);
       const id = resolved.status === "ok" ? resolved.id : undefined;
       return (id !== undefined ? linkPath(id) : undefined) ?? link.name;
+    },
+    readAttachment: async (ref: string) => {
+      const hash = assetHash(ref);
+      return hash ? ((await assets?.read(hash)) ?? null) : null;
     },
     attachment: (ref: string) => {
       const hash = assetHash(ref);

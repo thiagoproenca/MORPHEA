@@ -112,6 +112,9 @@ importers:
       '@morphea/plugin-api':
         specifier: workspace:*
         version: link:../plugin-api
+      '@morphea/plugin-file':
+        specifier: workspace:*
+        version: link:../../plugins/file
       '@morphea/plugin-page':
         specifier: workspace:*
         version: link:../../plugins/page
@@ -238,6 +241,16 @@ importers:
       yjs:
         specifier: ^13.6.33
         version: 13.6.33
+
+  plugins/file:
+    dependencies:
+      '@morphea/plugin-api':
+        specifier: workspace:*
+        version: link:../../packages/plugin-api
+    devDependencies:
+      '@morphea/core':
+        specifier: workspace:*
+        version: link:../../packages/core
 
   plugins/page:
     dependencies:

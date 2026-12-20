@@ -11,7 +11,8 @@ export const MARKDOWN_VIEW_TYPES: ReadonlySet<string> = new Set([DEFAULT_DOCUMEN
 
 /** A Página, se estiver instalada; senão, o primeiro tipo registrado. */
 export function defaultDocumentType(host: PluginHost): DocumentTypeDefinition | undefined {
-  return host.documentTypes.get(DEFAULT_DOCUMENT_TYPE) ?? host.documentTypes.all()[0];
+  // Tipos de arquivo importado (ADR-040) não nascem vazios.
+  return host.documentTypes.get(DEFAULT_DOCUMENT_TYPE) ?? host.documentTypes.all().find((t) => !t.importFile);
 }
 
 /** "Nova página", "Nova nota"; para tipos sem rótulo, "Novo: Canvas". */

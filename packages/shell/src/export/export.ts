@@ -19,7 +19,7 @@ export async function exportDocument(
   if (!node || !exporter) return null;
   const handle = await session.openDocument(id);
   try {
-    const body = exporter.run(handle.doc, node, plan.context);
+    const body = await exporter.run(handle.doc, node, plan.context);
     if (typeof body !== "string" || exporter.extension !== "md") return body;
     // A página associada mostra as propriedades da estrutura (ADR-030).
     const owner = tree.nodes.get(metadataOwner(tree, id));

@@ -1,0 +1,21 @@
+{
+  "name": "@morphea/plugin-file",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tipo de documento \"Arquivo\": PDF, imagem, vídeo, áudio ou qualquer arquivo colocado no Space, com visualizador (ADR-040).",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@morphea/plugin-api": "workspace:*"
+  },
+  "devDependencies": {
+    "@morphea/core": "workspace:*"
+  }
+}
