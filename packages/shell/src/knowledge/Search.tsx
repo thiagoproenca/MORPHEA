@@ -2,6 +2,7 @@ import { Search as SearchIcon, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useSyncExternalStore, type ReactElement } from "react";
 import { Icon, useServices, useUi } from "../workbench/services";
 import type { SearchHit } from "./search-index";
+import { ItemIcon } from "../header/ItemIcon";
 
 /** Texto com os trechos marcados em destaque. */
 function Marked({ text, marks }: { text: string; marks: readonly (readonly [number, number])[] }): ReactElement {
@@ -122,10 +123,10 @@ export function Search(): ReactElement {
                     onDoubleClick={() => services.openDocument(hit.id)}
                     className="flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-hover"
                   >
-                    <Icon
-                      name={host.documentTypes.get(hit.docType)?.icon ?? "file"}
-                      size={16}
-                      className="mt-0.5 shrink-0 text-muted"
+                    <ItemIcon
+                      icon={hit.icon}
+                      fallback={host.documentTypes.get(hit.docType)?.icon ?? "file"}
+                      className="mt-0.5 text-muted"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-fg">

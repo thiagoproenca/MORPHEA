@@ -10,6 +10,7 @@ import {
   type PropertyValue,
 } from "../properties/types";
 import { TreeError } from "./errors";
+import { isValidIcon } from "./icon";
 import { resolveTree, type Repair, type ResolvedTree } from "./resolve";
 import type { TreeStore } from "./store";
 import type { ContainerKind, NodeId, ParentId, TreeNode } from "./types";
@@ -152,9 +153,33 @@ export class SpaceTree {
 
   rename(id: NodeId, name: string): TreeNode {
     const node = this.require(id);
-    const updated = { ...node, name: validateName(name), updatedAt: this.now() };
+    const time = this.now();
+    const updated = { ...node, name: validateName(name), updatedAt: time, editedAt: time };
     this.write([updated]);
     return updated;
+  }
+
+  /** Troca o ícone do item; `null` volta ao ícone do tipo (ADR-038). */
+  setIcon(id: NodeId, icon: string | null): TreeNode {
+    const node = this.require(id);
+    if (icon !== null && !isValidIcon(icon)) throw new TreeError("invalid-icon", "Ícone inválido");
+    if ((node.icon ?? null) === icon) return node;
+    const time = this.now();
+    const updated: TreeNode = { ...node, updatedAt: time, editedAt: time };
+    if (icon === null) delete updated.icon;
+    else updated.icon = icon;
+    this.write([updated]);
+    return updated;
+  }
+
+  /**
+   * O conteúdo do documento mudou (ADR-038). Chamado pelo armazenamento ao
+   * gravar; a árvore só guarda a hora, não o conteúdo.
+   */
+  markEdited(id: NodeId, time: number = this.now()): void {
+    const node = this.get(id);
+    if (!node || (node.editedAt ?? 0) >= time) return;
+    this.write([{ ...node, editedAt: time }]);
   }
 
   // ---- Propriedades (Metadados, ADR-030) ----
@@ -192,7 +217,8 @@ export class SpaceTree {
     const known = this.propertyType(valid);
     const current = node.properties?.[valid];
     if (known && current !== undefined && sameValue(current, value)) return node;
-    const updated: TreeNode = { ...node, properties: { ...node.properties, [valid]: value }, updatedAt: this.now() };
+    const time = this.now();
+    const updated: TreeNode = { ...node, properties: { ...node.properties, [valid]: value }, updatedAt: time, editedAt: time };
     this.store.transact(() => {
       if (!known) this.store.setPropertyType(valid, type ?? typeOfValue(value));
       this.store.set(updated);
@@ -206,7 +232,8 @@ export class SpaceTree {
     const node = this.require(id);
     if (!node.properties || !(name in node.properties)) return node;
     const { [name]: _removed, ...rest } = node.properties;
-    const updated: TreeNode = { ...node, updatedAt: this.now() };
+    const time = this.now();
+    const updated: TreeNode = { ...node, updatedAt: time, editedAt: time };
     if (Object.keys(rest).length > 0) updated.properties = rest;
     else delete updated.properties;
     this.write([updated]);
@@ -226,7 +253,8 @@ export class SpaceTree {
       throw new TreeError("invalid-property", `Este item já tem a propriedade “${target}”`);
     }
     const { [from]: _old, ...rest } = node.properties ?? {};
-    const updated: TreeNode = { ...node, properties: { ...rest, [target]: value }, updatedAt: this.now() };
+    const time = this.now();
+    const updated: TreeNode = { ...node, properties: { ...rest, [target]: value }, updatedAt: time, editedAt: time };
     const type = this.propertyType(from);
     this.store.transact(() => {
       if (!this.propertyType(target) && type) this.store.setPropertyType(target, type);

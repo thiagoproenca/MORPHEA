@@ -33,6 +33,7 @@ export interface SearchHit {
   readonly name: string;
   readonly path: string;
   readonly docType: string;
+  readonly icon?: string;
   readonly score: number;
   /** Onde o nome bate com a busca, para destacar. */
   readonly nameMarks: readonly (readonly [number, number])[];
@@ -196,6 +197,7 @@ export class SearchIndex {
           name: entry.name,
           path: entry.path,
           docType: node.docType ?? "",
+          ...(node.icon ? { icon: node.icon } : {}),
           score: r.score,
           nameMarks: findMarks(entry.name, terms),
           snippets,

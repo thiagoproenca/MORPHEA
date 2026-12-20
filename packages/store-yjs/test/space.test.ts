@@ -231,7 +231,8 @@ describe("Documentos (docs/<id>.yjs)", () => {
     handle.doc.getText("body").insert(0, "x");
     expect(space.saveState).toBe("pending");
     await vi.advanceTimersByTimeAsync(500);
-    expect(store.writes).toEqual(["docs/d1.yjs"]);
+    // A árvore grava junto a hora da edição ("Editado em", ADR-038).
+    expect([...store.writes].sort()).toEqual(["docs/d1.yjs", "space.yjs"]);
     expect(space.saveState).toBe("saved");
   });
 

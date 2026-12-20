@@ -13,6 +13,7 @@ import {
 import { ContextMenu, type MenuItem } from "../workbench/ContextMenu";
 import { createLabel, defaultDocumentType, NOTE_DOCUMENT_TYPE } from "../workbench/doc-types";
 import { Icon, useServices, useTree, useUi, type WorkbenchServices } from "../workbench/services";
+import { ItemIcon } from "../header/ItemIcon";
 
 interface Row {
   readonly node: TreeNode;
@@ -370,10 +371,7 @@ function TreeRow(props: {
       >
         <ChevronRight size={14} strokeWidth={2} className={`transition-transform duration-fast ${expanded ? "rotate-90" : ""}`} />
       </span>
-      <Icon
-        name={icon}
-        className={node.kind === "project" ? "shrink-0 text-accent" : "shrink-0 text-muted"}
-      />
+      <ItemIcon icon={node.icon} fallback={icon} className={node.kind === "project" ? "text-accent" : "text-muted"} />
       {props.renaming ? (
         <RenameInput initial={node.name} onDone={props.onRename} />
       ) : (

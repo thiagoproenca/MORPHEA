@@ -32,3 +32,25 @@ describe("ícones por nome", () => {
     expect(missing).toEqual([]);
   });
 });
+
+describe("ícone escolhido para um item (ADR-038)", () => {
+  it("todo ícone Lucide do seletor é gravável e desenhável pelo nome", async () => {
+    const { parseIcon } = await import("@morphea/core");
+    const { LUCIDE_NAMES } = await import("../src/header/IconPicker");
+    expect(LUCIDE_NAMES.length).toBeGreaterThan(1000);
+    const pascal = (n: string) => n.replace(/(^|-)([a-z0-9])/g, (_m, _d, c: string) => c.toUpperCase());
+    for (const name of LUCIDE_NAMES) {
+      expect(parseIcon(`lucide:${name}`), name).not.toBeNull();
+      expect(icons[pascal(name) as keyof typeof icons], name).toBeDefined();
+    }
+  });
+
+  it("emoji com vários pontos de código vale; texto qualquer não", async () => {
+    const { parseIcon } = await import("@morphea/core");
+    expect(parseIcon("emoji:👩🏽‍💻")).toEqual({ kind: "emoji", value: "👩🏽‍💻" });
+    expect(parseIcon("emoji:")).toBeNull();
+    expect(parseIcon("emoji:a b")).toBeNull();
+    expect(parseIcon("lucide:BookOpen")).toBeNull();
+    expect(parseIcon("imagem:x.png")).toBeNull();
+  });
+});

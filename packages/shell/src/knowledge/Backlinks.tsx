@@ -2,6 +2,7 @@ import type { NodeId } from "@morphea/core";
 import { useCallback, useSyncExternalStore, type ReactElement } from "react";
 import { Icon, useServices, useTree, useUi } from "../workbench/services";
 import { pathOf } from "./links";
+import { ItemIcon } from "../header/ItemIcon";
 
 /** Revisão do índice de links; re-renderiza quando algum link muda. */
 function useLinkRevision(): number {
@@ -72,7 +73,7 @@ function BacklinksList(): ReactElement {
               onClick={open}
               className="flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-hover"
             >
-              <Icon name={icon} size={16} className="mt-0.5 shrink-0 text-muted" />
+              <ItemIcon icon={from?.icon} fallback={icon} className="mt-0.5 text-muted" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-fg">{from?.name}</span>
                 {path && <span className="block truncate text-small text-faint">{path}</span>}

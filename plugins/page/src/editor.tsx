@@ -38,6 +38,15 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
   // O link é desenhado pelo BlockNote fora desta árvore: acha o app por aqui.
   linkHosts.set(editor, { workspace: context.workspace, node: context.node });
   useEffect(() => props.onEditor(editor), [editor, props]);
+  // O nome do documento muda pelo título ou pelo Explorador: o rótulo do editor acompanha.
+  useEffect(() => {
+    const label = () => {
+      const name = context.workspace.documents().find((d) => d.id === context.node.id)?.name;
+      if (name) editor.domElement?.setAttribute("aria-label", name);
+    };
+    label();
+    return context.workspace.onDocumentsChange(label);
+  }, [editor, context]);
   const scheme = useScheme(document);
   const linkItems = async (query: string): Promise<DefaultReactSuggestionItem[]> =>
     linkChoices(context.workspace.documents(), query, context.node.id).map((choice) => ({

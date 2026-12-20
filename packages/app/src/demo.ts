@@ -23,12 +23,13 @@ export function seedDemo(tree: SpaceTree, host: PluginHost): Map<string, DemoCon
   };
 
   const bd = tree.createStructure({ kind: "project", name: "Banco de Dados" });
+  tree.setIcon(bd.id, "emoji:🗄️");
   const bdNote = tree.attachNote(bd.id, { docType: pageType });
   if (pageType === "page") {
     content.set(bdNote.id, {
       kind: "page",
       markdown: [
-        "# Banco de Dados — 2026/2",
+        "Semestre 2026/2.",
         "Esta é a página associada do projeto. O botão » no fim da linha de “Banco de Dados” abre esta página; numa pasta ou projeto sem página, o botão + cria uma.",
         "## Provas",
         "- P1 (modelagem): 18/09\n- P2 (SQL): 06/11",
@@ -43,7 +44,7 @@ export function seedDemo(tree: SpaceTree, host: PluginHost): Map<string, DemoCon
   page(
     "P2 — SQL",
     provas.id,
-    "# P2 — SQL\n\nConsultas que costumam cair:\n\n```sql\nSELECT a.nome, COUNT(*) AS disciplinas\nFROM aluno a\nJOIN matricula m ON m.aluno_id = a.id\nGROUP BY a.nome;\n```",
+    "Consultas que costumam cair:\n\n```sql\nSELECT a.nome, COUNT(*) AS disciplinas\nFROM aluno a\nJOIN matricula m ON m.aluno_id = a.id\nGROUP BY a.nome;\n```",
   );
   const trabalho = tree.createStructure({ kind: "project", name: "Trabalho final", parentId: bd.id });
   page("Proposta", trabalho.id);
@@ -52,7 +53,7 @@ export function seedDemo(tree: SpaceTree, host: PluginHost): Map<string, DemoCon
     "Resumo de normalização",
     bd.id,
     [
-      "# Formas normais",
+      "## Formas normais",
       "| Forma | Regra |\n| --- | --- |\n| 1FN | Valores atômicos, sem grupos repetidos |\n| 2FN | 1FN e nada depende só de parte da chave |\n| 3FN | 2FN e nada depende de atributo que não seja chave |",
       "Digite **/** numa linha vazia para ver os blocos, ou use os atalhos de Markdown: **#** para título, **-** para lista, **[]** para tarefa.",
       "Dica: Ctrl+Shift+D insere a data de hoje (plugin de exemplo).",
@@ -60,6 +61,7 @@ export function seedDemo(tree: SpaceTree, host: PluginHost): Map<string, DemoCon
   );
 
   const calc = tree.createStructure({ kind: "project", name: "Cálculo II" });
+  tree.setIcon(calc.id, "lucide:sigma");
   page("Integrais por partes", calc.id);
   page("Lista 3", calc.id);
 

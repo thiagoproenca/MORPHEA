@@ -3,12 +3,15 @@ import type { TreeNode } from "@morphea/core";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { rankBy, type FuzzyMatch } from "./fuzzy";
 import { Icon, useServices, useTree, useUi } from "./services";
+import { ItemIcon } from "../header/ItemIcon";
 
 interface Entry {
   readonly key: string;
   readonly label: string;
   readonly detail?: string;
   readonly icon: string;
+  /** Ícone escolhido para o documento (ADR-038), no lugar de `icon`. */
+  readonly nodeIcon?: string;
   readonly hint?: string;
   run(): void;
 }
@@ -72,6 +75,7 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
       label: node.name,
       ...(path ? { detail: path } : {}),
       icon: host.documentTypes.get(node.docType ?? "")?.icon ?? "file",
+      ...(node.icon ? { nodeIcon: node.icon } : {}),
       run: () => services.openDocument(node.id),
     }));
   }, [commandsMode, host, tree, isMac, services, settings]);
@@ -139,7 +143,7 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
               onClick={() => choose(index)}
               className={`flex h-8 cursor-default items-center gap-2.5 rounded-control px-3 ${index === active ? "bg-active" : ""}`}
             >
-              <Icon name={item.icon} className="shrink-0 text-muted" />
+              <ItemIcon icon={item.nodeIcon} fallback={item.icon} className="text-muted" />
               <span className="truncate">
                 <Highlighted text={item.label} match={match} />
               </span>
