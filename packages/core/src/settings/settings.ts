@@ -152,6 +152,29 @@ export class Settings {
     return out;
   }
 
+  /**
+   * Troca a camada pelo que a pessoa escreveu no JSON (ADR-039) e marca para
+   * gravar. Nada muda se algum valor não servir: os problemas voltam para
+   * serem mostrados. Ids desconhecidos (plugin desativado) ficam como estão.
+   */
+  applyLayer(scope: SettingScope, values: SettingsLayer): SettingProblem[] {
+    const problems: SettingProblem[] = [];
+    for (const [id, value] of Object.entries(values)) {
+      const definition = this.definitions.get(id);
+      if (!definition) continue;
+      if (!allowedScopes(definition).includes(scope)) {
+        problems.push({ id, scope, reason: `não pode ser definida no escopo "${scope}"` });
+        continue;
+      }
+      const reason = validateSettingValue(definition.schema, value);
+      if (reason) problems.push({ id, scope, reason });
+    }
+    if (problems.length > 0) return problems;
+    this.loadLayer(scope, values);
+    this.events.emit("settings.layerChanged", { scope });
+    return [];
+  }
+
   /** Valores guardados que estão sendo ignorados por não seguirem o esquema. */
   problems(): SettingProblem[] {
     const out: SettingProblem[] = [];

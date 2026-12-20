@@ -33,7 +33,12 @@ export function createTodayPlugin(now: () => Date = () => new Date()) {
       context.registerSetting({
         id: "today.format",
         title: "Formato da data",
-        schema: { type: "enum", default: "iso", options: ["iso", "br", "long"] },
+        schema: {
+          type: "enum",
+          default: "iso",
+          options: ["iso", "br", "long"],
+          optionLabels: { iso: "2026-12-20 (ISO)", br: "20/12/2026", long: "20 de dezembro de 2026" },
+        },
       });
       context.registerCommand({
         id: "today.insert",

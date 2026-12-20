@@ -174,13 +174,21 @@ export function ViewBar(props: {
     useCallback((cb: () => void) => settings.watch(["layout.collapsedBars"], cb), [settings]),
     () => isBarCollapsed(settings, props.side),
   );
+  // Engrenagem no fim da barra de vistas, como no Obsidian e no VS Code (ADR-039):
+  // na da esquerda, ou na da direita se a esquerda não tiver vistas.
+  const disposition = useDisposition();
+  const gear = props.side === (disposition.views.left.length > 0 ? "left" : "right");
   if (props.views.length === 0) return null;
   const current = props.views.find((v) => v.id === active) ?? props.views[0];
   // Barra horizontal que não cabe numa linha: quebra linha, e um botão no fim
   // recolhe para uma linha só (e expande de novo).
-  const overflows = horizontal && props.views.length > capacity;
+  // A engrenagem ocupa um dos lugares da linha. Numa barra estreita demais
+  // (menos de três lugares) ela sai: Ctrl+, e a barra de título continuam.
+  const withGear = gear && (!horizontal || capacity >= 3);
+  const room = withGear ? capacity - 1 : capacity;
+  const overflows = horizontal && props.views.length > room;
   const collapsed = overflows && collapsedSetting;
-  const shown = collapsed ? collapsedViews(props.views, capacity, current?.id) : props.views;
+  const shown = collapsed ? collapsedViews(props.views, room, current?.id) : props.views;
   const hidden = props.views.length - shown.length;
   const other: Side = props.side === "left" ? "right" : "left";
 
@@ -199,7 +207,7 @@ export function ViewBar(props: {
           },
         },
         { separator: true },
-        { label: "Disposição da janela…", icon: "layout-dashboard", run: () => ui.update({ layoutDialog: true }) },
+        { label: "Disposição da janela…", icon: "layout-dashboard", run: () => ui.update({ settings: { section: "layout" } }) },
       ],
     });
   };
@@ -242,6 +250,19 @@ export function ViewBar(props: {
           className="flex h-7 w-7 items-center justify-center rounded-control text-faint hover:bg-hover hover:text-fg"
         >
           {collapsed ? <ChevronsDown size={16} /> : <ChevronsUp size={16} />}
+        </button>
+      )}
+      {withGear && (
+        <button
+          type="button"
+          title="Configurações"
+          aria-label="Configurações"
+          onClick={() => void host.executeCommand("workbench.settings")}
+          className={`flex h-7 w-7 items-center justify-center rounded-control text-muted hover:bg-hover hover:text-fg ${
+            horizontal ? "ml-auto" : "mt-auto"
+          }`}
+        >
+          <Icon name="settings" />
         </button>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
