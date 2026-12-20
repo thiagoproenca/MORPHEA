@@ -84,7 +84,20 @@ export interface DocumentExporter {
   /** Extensão sem ponto: "md", "canvas". */
   readonly extension: string;
   readonly mimeType: string;
-  run(doc: Y.Doc, node: TreeNode): string | Uint8Array;
+  /**
+   * O conteúdo exportado, sem as propriedades: o app as põe no frontmatter.
+   * `context` chega na exportação do Space e na visão Markdown (API 0.2.2).
+   */
+  run(doc: Y.Doc, node: TreeNode, context?: ExportContext): string | Uint8Array;
+}
+
+/** O que o app sabe na exportação e o plugin não. API 0.2.2. */
+export interface ExportContext {
+  /**
+   * Como escrever o alvo de um wikilink no arquivo exportado: o nome, ou o
+   * caminho quando há outro arquivo com o mesmo nome (como faz o Obsidian).
+   */
+  linkText(link: LinkRef): string;
 }
 
 export interface EditorContext {

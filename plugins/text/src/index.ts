@@ -130,8 +130,9 @@ export default definePlugin({
       createLabel: "Nova nota",
       mount: mountTextEditor,
       exporter: {
-        extension: "txt",
-        mimeType: "text/plain;charset=utf-8",
+        // .md com o texto igual: abre no Obsidian, com os [[links]] (ADR-037).
+        extension: "md",
+        mimeType: "text/markdown;charset=utf-8",
         run: (doc) => doc.getText(TEXT_KEY).toString(),
       },
       index: (doc) => {

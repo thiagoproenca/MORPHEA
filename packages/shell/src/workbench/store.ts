@@ -15,6 +15,8 @@ export interface UiState {
   searchFocus: number;
   /** O que está escrito na Busca; continua ao trocar de vista. */
   searchQuery: string;
+  /** Abas (IDs dos painéis) mostrando a visão Markdown no lugar do editor. */
+  markdownPanels: readonly string[];
   /** Documento da aba ativa, para o painel direito. */
   activeDoc: string | null;
   /** Painel de Metadados recolhido (vale para todas as abas). */
@@ -66,6 +68,7 @@ export function initialUiState(): UiState {
     layoutDialog: false,
     searchFocus: 0,
     searchQuery: "",
+    markdownPanels: [],
     activeDoc: null,
     metadataCollapsed: false,
     palette: null,

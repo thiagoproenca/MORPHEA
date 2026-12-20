@@ -1,8 +1,9 @@
 import { placeViews, readLayout, resetLayout, type Unsubscribe } from "@morphea/core";
 import { showView } from "./Sidebar";
-import { defaultDocumentType, NOTE_DOCUMENT_TYPE } from "./doc-types";
+import { defaultDocumentType, MARKDOWN_VIEW_TYPES, NOTE_DOCUMENT_TYPE } from "./doc-types";
 import type { CommandDefinition } from "@morphea/plugin-api";
-import type { DocumentPanelParams } from "../editors/EditorArea";
+import { toggleMarkdownView, type DocumentPanelParams } from "../editors/EditorArea";
+import { exportSpaceToFile } from "../export/run";
 import type { WorkbenchServices } from "./services";
 
 /**
@@ -66,6 +67,22 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
       },
     },
     {
+      id: "editor.toggleMarkdown",
+      title: "Alternar visão Markdown",
+      category: "Editor",
+      icon: "code",
+      keybinding: "Mod+Shift+M",
+      isEnabled: () => {
+        const docId = (services.dock.api?.activePanel?.params as DocumentPanelParams | undefined)?.docId;
+        const node = docId ? session.tree.get(docId) : undefined;
+        return node !== undefined && MARKDOWN_VIEW_TYPES.has(node.docType ?? "");
+      },
+      run: () => {
+        const panel = services.dock.api?.activePanel;
+        if (panel) toggleMarkdownView(services, panel.id);
+      },
+    },
+    {
       id: "workbench.closeTab",
       title: "Fechar aba",
       category: "Editor",
@@ -126,6 +143,13 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
         session.tree.createStructure({ kind: "project", name: "Novo projeto" });
         ui.update({ sidebarVisible: true });
       },
+    },
+    {
+      id: "space.exportMarkdown",
+      title: "Exportar Space em Markdown",
+      category: "Space",
+      icon: "download",
+      run: () => exportSpaceToFile(services),
     },
     {
       id: "workbench.switchSpace",

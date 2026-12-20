@@ -53,6 +53,11 @@ export interface Platform {
    * confirmação para sair quando há algo pendente.
    */
   onClose(guard: CloseGuard): Unsubscribe;
+  /**
+   * Entrega um arquivo gerado pelo app (a exportação do Space). Sem esta
+   * função, o navegador baixa o arquivo. Devolve false se a pessoa cancelou.
+   */
+  readonly saveFile?: (name: string, data: Uint8Array, mimeType: string) => Promise<boolean>;
 }
 
 export interface CloseGuard {

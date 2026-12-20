@@ -39,6 +39,8 @@ export interface WorkbenchServices {
   openDocument(id: string, options?: OpenOptions): void;
   /** Volta para a tela de escolha de Space. */
   switchSpace(): void;
+  /** Entrega um arquivo gerado (exportação). false = a pessoa cancelou. */
+  saveFile(name: string, data: Uint8Array, mimeType: string): Promise<boolean>;
 }
 
 const ServicesContext = createContext<WorkbenchServices | null>(null);

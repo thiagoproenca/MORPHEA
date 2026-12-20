@@ -29,6 +29,7 @@ export type {
   DocumentTypeDefinition,
   EditorContext,
   EditorInstance,
+  ExportContext,
   IndexedContent,
   LinkRef,
   LinkRename,

@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import { Y } from "@morphea/plugin-api";
+import { describe, expect, it } from "vitest";
+import { FRAGMENT_KEY, WIKILINK_TYPE } from "../src/keys";
+import { pageToMarkdown } from "../src/markdown";
+import { writeMarkdown } from "../src/seed";
+
+async function roundTrip(markdown: string): Promise<string> {
+  const doc = new Y.Doc();
+  await writeMarkdown(doc, markdown);
+  return pageToMarkdown(doc.getXmlFragment(FRAGMENT_KEY));
+}
+
+/** Uma Página com um parágrafo montado à mão: texto, wikilinks e marcas. */
+function paragraph(parts: (string | { insert: string; attributes: Record<string, unknown> } | Record<string, string>)[]): Y.XmlFragment {
+  const doc = new Y.Doc();
+  const fragment = doc.getXmlFragment(FRAGMENT_KEY);
+  const group = new Y.XmlElement("blockGroup");
+  const container = new Y.XmlElement("blockContainer");
+  const p = new Y.XmlElement("paragraph");
+  fragment.insert(0, [group]);
+  group.insert(0, [container]);
+  container.insert(0, [p]);
+  const children: (Y.XmlText | Y.XmlElement)[] = [];
+  for (const part of parts) {
+    if (typeof part === "string") children.push(new Y.XmlText(part));
+    else if ("insert" in part) {
+      const t = new Y.XmlText();
+      children.push(t);
+      p.insert(p.length, [t]);
+      t.insert(0, part.insert as string, part.attributes);
+      continue;
+    } else {
+      const link = new Y.XmlElement(WIKILINK_TYPE);
+      for (const [k, v] of Object.entries(part)) link.setAttribute(k, v);
+      children.push(link);
+    }
+    p.insert(p.length, [children.at(-1) as Y.XmlText | Y.XmlElement]);
+  }
+  return fragment;
+}
+
+describe("Página → Markdown", () => {
+  it("devolve o Markdown que a escreveu, nos blocos que o Markdown tem", async () => {
+    const source = [
+      "# Banco de Dados",
+      "",
+      "Texto com **negrito**, *itálico*, ~~riscado~~, `código` e [um link](https://example.com).",
+      "",
+      "## Listas",
+      "",
+      "- um",
+      "  - dentro",
+      "- dois",
+      "",
+      "1. primeiro",
+      "2. segundo",
+      "",
+      "- [x] feito",
+      "- [ ] a fazer",
+      "",
+      "> citação",
+      "",
+      "```sql",
+      "SELECT * FROM aluno;",
+      "```",
+      "",
+      "| A | B |",
+      "| --- | --- |",
+      "| 1 | 2 |",
+      "",
+      "---",
+      "",
+    ].join("\n");
+    expect(await roundTrip(source)).toBe(source);
+  });
+
+  it("escapa o que viraria formatação, e não escapa dentro de código", async () => {
+    expect(await roundTrip("Preço \\*sem\\* desconto, snake\\_case e `a*b_c`\n")).toBe(
+      "Preço \\*sem\\* desconto, snake\\_case e `a*b_c`\n",
+    );
+    expect(await roundTrip("\\# não é título\n")).toBe("\\# não é título\n");
+    expect(await roundTrip("````\ncom ``` dentro\n````\n")).toBe("````\ncom ``` dentro\n````\n");
+  });
+
+  it("marcas que se sobrepõem abrem e fecham uma vez; espaço fica fora delas", () => {
+    const fragment = paragraph([
+      { insert: "tudo ", attributes: { bold: {} } },
+      { insert: "junto", attributes: { bold: {}, italic: {} } },
+      { insert: " fim", attributes: {} },
+    ]);
+    expect(pageToMarkdown(fragment)).toBe("**tudo *junto*** fim\n");
+  });
+
+  it("wikilinks pelo texto que o app indica, com o nome ou o apelido visível", () => {
+    const fragment = paragraph([
+      "Ver ",
+      { type: "", target: "a1", name: "Aula 1", alias: "" },
+      ", ",
+      { target: "a2", name: "Resumo", alias: "o resumo" },
+      " e ",
+      { target: "", name: "Pendente", alias: "" },
+    ]);
+    const linkText = (link: { target?: string; name: string }) => (link.target === "a2" ? "BD/Resumo" : link.name);
+    expect(pageToMarkdown(fragment, { linkText })).toBe("Ver [[Aula 1]], [[BD/Resumo|o resumo]] e [[Pendente]]\n");
+    // Caminho no lugar do nome: o nome continua sendo o que aparece.
+    const byPath = () => "Pasta/Aula 1";
+    expect(pageToMarkdown(paragraph([{ target: "a1", name: "Aula 1", alias: "" }]), { linkText: byPath })).toBe(
+      "[[Pasta/Aula 1|Aula 1]]\n",
+    );
+  });
+
+  it("Página vazia vira texto vazio", () => {
+    expect(pageToMarkdown(new Y.Doc().getXmlFragment(FRAGMENT_KEY))).toBe("");
+  });
+});

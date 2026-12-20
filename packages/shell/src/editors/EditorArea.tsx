@@ -11,8 +11,9 @@ import {
 import { FileX, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
 import { Metadata } from "../metadata/Metadata";
-import { createLabel } from "../workbench/doc-types";
-import { Icon, useServices, useTree, type OpenOptions, type WorkbenchServices } from "../workbench/services";
+import { createLabel, MARKDOWN_VIEW_TYPES } from "../workbench/doc-types";
+import { MarkdownView } from "./MarkdownView";
+import { Icon, useServices, useTree, useUi, type OpenOptions, type WorkbenchServices } from "../workbench/services";
 
 export interface DocumentPanelParams {
   docId: string;
@@ -117,6 +118,7 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
     return () => d.dispose();
   }, [props.api]);
   const [state, setState] = useState<"loading" | "ready" | "no-editor" | "error">("loading");
+  const markdown = useUi((s) => s.markdownPanels.includes(props.api.id));
   const docType = node?.docType ?? "";
   const subscribe = useCallback((cb: () => void) => host.documentTypes.events.on("changed", cb), [host]);
   const type = useSyncExternalStore(subscribe, () => host.documentTypes.get(docType));
@@ -181,11 +183,29 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
   if (!node) {
     return <Message icon={<FileX size={28} />} title="Documento excluído" />;
   }
+  const canShowMarkdown = state === "ready" && MARKDOWN_VIEW_TYPES.has(docType) && type?.exporter?.extension === "md";
+  const showMarkdown = canShowMarkdown && markdown;
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-editor">
       {trashed && <TrashBanner docId={docId} />}
-      {type && state !== "error" && <Metadata docId={docId} readOnly={trashed} />}
-      <div ref={containerRef} className="min-h-0 flex-1" />
+      {canShowMarkdown && (
+        <button
+          type="button"
+          aria-pressed={showMarkdown}
+          title={markdownTitle(services, showMarkdown)}
+          aria-label="Visão Markdown"
+          onClick={() => toggleMarkdownView(services, props.api.id)}
+          className={`absolute right-3 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-control ${
+            showMarkdown ? "bg-accent-subtle text-fg" : "text-faint hover:bg-hover hover:text-muted"
+          }`}
+        >
+          <Icon name="code" size={16} />
+        </button>
+      )}
+      {type && state !== "error" && !showMarkdown && <Metadata docId={docId} readOnly={trashed} />}
+      {showMarkdown && <MarkdownView docId={docId} />}
+      {/* O editor continua montado na visão Markdown: voltar não perde o cursor nem o histórico. */}
+      <div ref={containerRef} className={showMarkdown ? "hidden" : "min-h-0 flex-1"} />
       {state === "no-editor" && (
         <Message
           icon={<Icon name="puzzle" size={28} />}
@@ -199,6 +219,21 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
 }
 
 /** Faixa no topo de um documento aberto pela Lixeira. */
+function markdownTitle(services: WorkbenchServices, on: boolean): string {
+  const key = services.keybindings().keybindingFor("editor.toggleMarkdown");
+  const label = on ? "Voltar à página" : "Ver Markdown";
+  return key ? `${label} (${formatKeybinding(key, services.isMac)})` : label;
+}
+
+/** Liga e desliga a visão Markdown de uma aba (ADR-037). */
+export function toggleMarkdownView(services: WorkbenchServices, panelId: string): void {
+  services.ui.update((s) => ({
+    markdownPanels: s.markdownPanels.includes(panelId)
+      ? s.markdownPanels.filter((id) => id !== panelId)
+      : [...s.markdownPanels, panelId],
+  }));
+}
+
 function TrashBanner({ docId }: { docId: string }): ReactElement {
   const { session, ui } = useServices();
   const restore = () => {
