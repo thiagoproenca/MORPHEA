@@ -90,3 +90,30 @@ test("lateral flutuante: abre por cima dos editores, recolhe com Esc e ao clicar
   await page.mouse.click(900, 400); // fora da lateral, sobre os editores
   await expect(leftPanel(page)).toHaveCount(0);
 });
+
+test("barra que quebra linha pode ser recolhida e expandida; o estado fica salvo", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  const dialog = await openLayout(page);
+  await dialog.getByRole("radio", { name: "Faixa em cima, em toda a largura" }).click();
+  await dialog.getByRole("radiogroup", { name: "Lateral de “Backlinks”" }).getByRole("radio", { name: "Esquerda" }).click();
+  await dialog.getByRole("button", { name: "Pronto" }).click();
+
+  // Janela bem estreita: a faixa (só com vistas da esquerda) não comporta as três numa linha.
+  await page.setViewportSize({ width: 100, height: 700 });
+  const bar = leftBar(page);
+  await expect(bar.getByRole("button", { name: "Recolher a barra de vistas" })).toBeVisible();
+  for (const v of ["Explorador", "Lixeira", "Backlinks"]) await expect(bar.getByRole("button", { name: v })).toBeVisible();
+
+  await bar.getByRole("button", { name: "Recolher a barra de vistas" }).click();
+  await expect(bar.getByRole("button", { name: /Mostrar todas as vistas \(\d ocultas?\)/ })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Backlinks" })).toHaveCount(0);
+  const collapsed = await bar.boundingBox();
+  expect(collapsed && collapsed.height).toBeLessThan(40); // uma linha só
+
+  await page.reload();
+  await reopen(page, "Faculdade").catch(() => undefined);
+  await expect(leftBar(page).getByRole("button", { name: /Mostrar todas as vistas/ })).toBeVisible();
+  await leftBar(page).getByRole("button", { name: /Mostrar todas as vistas/ }).click();
+  await expect(leftBar(page).getByRole("button", { name: "Backlinks" })).toBeVisible();
+});

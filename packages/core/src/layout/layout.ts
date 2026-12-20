@@ -2,7 +2,8 @@ import type { Settings } from "../settings/settings";
 import type { SettingDefinition } from "../settings/schema";
 
 /**
- * Disposição da janela (ADR-036): dado nas configurações, separado do tema.
+ * Disposição da janela (ADR-036): dado nas configurações do app (não do
+ * Space), separado do tema.
  * Diz onde fica a barra de vistas, se cada lateral é fixa ou flutuante e
  * quais vistas ficam em cada lateral. Temas só mudam a aparência.
  */
@@ -39,34 +40,49 @@ export const SIDE_MODES: readonly { readonly value: SideMode; readonly label: st
   { value: "floating", label: "Flutuante" },
 ];
 
+/** A disposição é do app, não do Space: só a camada do usuário. */
+const APP_ONLY = ["user"] as const;
+
 export const LAYOUT_SETTINGS: readonly SettingDefinition[] = [
   {
     id: "layout.barPosition",
     title: "Barra de vistas",
     description: "Onde ficam os ícones das vistas.",
     schema: { type: "enum", default: "top", options: BAR_POSITIONS.map((p) => p.value) },
+    scopes: APP_ONLY,
   },
   {
     id: "layout.leftMode",
     title: "Lateral esquerda",
     schema: { type: "enum", default: "docked", options: SIDE_MODES.map((m) => m.value) },
+    scopes: APP_ONLY,
   },
   {
     id: "layout.rightMode",
     title: "Lateral direita",
     schema: { type: "enum", default: "docked", options: SIDE_MODES.map((m) => m.value) },
+    scopes: APP_ONLY,
   },
   {
     id: "layout.leftViews",
     title: "Vistas da lateral esquerda",
     description: "IDs das vistas, em ordem. Vistas não listadas vão para o lado que elas pedem.",
     schema: { type: "string-list", default: [], maxItems: 100 },
+    scopes: APP_ONLY,
+  },
+  {
+    id: "layout.collapsedBars",
+    title: "Barras de vistas recolhidas",
+    description: "Barras horizontais que mostram uma linha só (left, right).",
+    schema: { type: "string-list", default: [], maxItems: 10 },
+    scopes: APP_ONLY,
   },
   {
     id: "layout.rightViews",
     title: "Vistas da lateral direita",
     description: "IDs das vistas, em ordem. Vistas não listadas vão para o lado que elas pedem.",
     schema: { type: "string-list", default: [], maxItems: 100 },
+    scopes: APP_ONLY,
   },
 ];
 
@@ -144,12 +160,9 @@ export function moveView(
   return { left: [...next.left, ...missing("left")], right: [...next.right, ...missing("right")] };
 }
 
-/**
- * Grava uma configuração da disposição onde ela vale agora: no Space, se o
- * Space a define (senão a mudança não apareceria), e no usuário nos outros casos.
- */
+/** Grava uma configuração da disposição. Ela é do app: sempre na camada do usuário. */
 export function setLayout(settings: Settings, id: string, value: unknown): void {
-  settings.set(id, value, settings.has(id, "space") ? "space" : "user");
+  settings.set(id, value, "user");
 }
 
 /** Grava em que lateral fica cada vista. */
@@ -158,10 +171,17 @@ export function saveViewPlacement(settings: Settings, placement: Record<Side, st
   setLayout(settings, "layout.rightViews", placement.right);
 }
 
-/** Volta toda a disposição ao padrão, nas duas camadas (desfaz também o que plugins tenham mudado). */
+/** Volta toda a disposição ao padrão (desfaz também o que plugins tenham mudado). */
 export function resetLayout(settings: Settings): void {
-  for (const id of LAYOUT_SETTING_IDS) {
-    settings.reset(id, "user");
-    settings.reset(id, "space");
-  }
+  for (const id of LAYOUT_SETTING_IDS) settings.reset(id, "user");
+}
+
+/** Barras recolhidas (só a primeira linha de ícones aparece). */
+export function isBarCollapsed(settings: Settings, bar: Side): boolean {
+  return settings.get<string[]>("layout.collapsedBars").includes(bar);
+}
+
+export function setBarCollapsed(settings: Settings, bar: Side, collapsed: boolean): void {
+  const current = settings.get<string[]>("layout.collapsedBars").filter((b) => b !== bar);
+  setLayout(settings, "layout.collapsedBars", collapsed ? [...current, bar] : current);
 }

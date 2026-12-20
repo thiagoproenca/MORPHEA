@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  isBarCollapsed,
   LAYOUT_SETTINGS,
   moveView,
   placeViews,
   readLayout,
   resetLayout,
   saveViewPlacement,
+  setBarCollapsed,
   setLayout,
 } from "../src/layout/layout";
 import { Settings } from "../src/settings/settings";
@@ -59,20 +61,31 @@ describe("disposição: configurações", () => {
     expect(c.right.mode).toBe("docked");
   });
 
-  it("grava no Space quando o Space define a configuração, senão no usuário", () => {
+  it("é do app: grava no usuário e um Space não consegue mudar", () => {
     const s = settings();
     setLayout(s, "layout.barPosition", "outer");
     expect(s.has("layout.barPosition", "user")).toBe(true);
-    s.set("layout.leftMode", "floating", "space");
-    setLayout(s, "layout.leftMode", "docked");
-    expect(s.layer("space")["layout.leftMode"]).toBe("docked");
+    for (const id of ["layout.barPosition", "layout.leftMode", "layout.leftViews", "layout.collapsedBars"]) {
+      expect(() => s.set(id, s.get(id), "space")).toThrow();
+    }
   });
 
-  it("restaurar volta tudo ao padrão, nas duas camadas", () => {
+  it("recolher e expandir uma barra", () => {
+    const s = settings();
+    expect(isBarCollapsed(s, "left")).toBe(false);
+    setBarCollapsed(s, "left", true);
+    setBarCollapsed(s, "right", true);
+    setBarCollapsed(s, "left", false);
+    expect(s.get("layout.collapsedBars")).toEqual(["right"]);
+  });
+
+  it("restaurar volta tudo ao padrão", () => {
     const s = settings();
     s.set("layout.barPosition", "hidden", "user");
-    s.set("layout.rightMode", "floating", "space");
+    s.set("layout.rightMode", "floating", "user");
+    setBarCollapsed(s, "left", true);
     resetLayout(s);
+    expect(isBarCollapsed(s, "left")).toBe(false);
     expect(readLayout(s).barPosition).toBe("top");
     expect(readLayout(s).right.mode).toBe("docked");
   });

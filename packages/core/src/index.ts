@@ -97,6 +97,7 @@ export {
 export { listCssSnippets, loadCssSnippets, SNIPPETS_DIR, type CssSnippet } from "./appearance/snippets";
 export {
   BAR_POSITIONS,
+  isBarCollapsed,
   LAYOUT_SETTING_IDS,
   LAYOUT_SETTINGS,
   moveView,
@@ -104,6 +105,7 @@ export {
   readLayout,
   resetLayout,
   saveViewPlacement,
+  setBarCollapsed,
   setLayout,
   SIDE_MODES,
   type BarPosition,

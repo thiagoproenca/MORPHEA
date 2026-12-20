@@ -1,9 +1,11 @@
 import {
+  isBarCollapsed,
   LAYOUT_SETTING_IDS,
   moveView,
   placeViews,
   readLayout,
   saveViewPlacement,
+  setBarCollapsed,
   type BarPosition,
   type LayoutConfig,
   type Side,
@@ -11,6 +13,7 @@ import {
 } from "@morphea/core";
 import type { ViewDefinition } from "@morphea/plugin-api";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { ChevronsDown, ChevronsUp } from "lucide-react";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { Icon, useServices, useUi, type WorkbenchServices } from "./services";
 import { SIDEBAR_MAX, SIDEBAR_MIN, type UiState } from "./store";
@@ -105,6 +108,46 @@ function MountedView({ view }: { view: ViewDefinition }): ReactElement {
 
 const SIDE_LABEL: Record<Side, string> = { left: "esquerda", right: "direita" };
 
+/** Ícone da barra (h-7 w-7) e o espaço entre ícones (gap-0.5), em pixels. */
+const ICON = 28;
+const GAP = 2;
+/** Padding horizontal da barra horizontal (px-2 dos dois lados). */
+const PAD = 16;
+
+/**
+ * Quantos ícones cabem numa linha da barra horizontal, pela largura dela.
+ * Mede a partir do momento em que a barra aparece (ela pode surgir depois,
+ * quando as vistas são registradas), por isso recebe o elemento, não um ref.
+ */
+function useRowCapacity(el: HTMLElement | null, enabled: boolean): number {
+  const [capacity, setCapacity] = useState(Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    if (!enabled || !el) return;
+    const measure = () => {
+      const width = el.clientWidth;
+      if (width > 0) setCapacity(Math.max(1, Math.floor((width - PAD + GAP) / (ICON + GAP))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el, enabled]);
+  return capacity;
+}
+
+/**
+ * Ícones que aparecem numa barra recolhida: os primeiros que cabem numa linha,
+ * deixando lugar para o botão de expandir. A vista aberta nunca some: se ela
+ * estiver entre as escondidas, toma o lugar da última visível.
+ */
+export function collapsedViews<T extends { id: string }>(views: readonly T[], capacity: number, activeId: string | undefined): T[] {
+  const room = Math.max(1, capacity - 1);
+  const shown = views.slice(0, room);
+  const active = views.find((v) => v.id === activeId);
+  if (active && !shown.includes(active)) shown[shown.length - 1] = active;
+  return shown;
+}
+
 /**
  * Barra de vistas de uma lateral (a "Barra 1"). Vertical na borda ou entre a
  * lateral e os editores; horizontal no topo ou na base da lateral, onde quebra
@@ -124,8 +167,21 @@ export function ViewBar(props: {
   const active = useUi((s) => s[SIDE_STATE[props.side].view]);
   const visible = useUi((s) => sideVisible(s, props.side));
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [nav, setNav] = useState<HTMLElement | null>(null);
+  const horizontal = props.orientation === "horizontal";
+  const capacity = useRowCapacity(nav, horizontal);
+  const collapsedSetting = useSyncExternalStore(
+    useCallback((cb: () => void) => settings.watch(["layout.collapsedBars"], cb), [settings]),
+    () => isBarCollapsed(settings, props.side),
+  );
   if (props.views.length === 0) return null;
   const current = props.views.find((v) => v.id === active) ?? props.views[0];
+  // Barra horizontal que não cabe numa linha: quebra linha, e um botão no fim
+  // recolhe para uma linha só (e expande de novo).
+  const overflows = horizontal && props.views.length > capacity;
+  const collapsed = overflows && collapsedSetting;
+  const shown = collapsed ? collapsedViews(props.views, capacity, current?.id) : props.views;
+  const hidden = props.views.length - shown.length;
   const other: Side = props.side === "left" ? "right" : "left";
 
   const openMenu = (event: React.MouseEvent, view: ViewDefinition) => {
@@ -150,13 +206,14 @@ export function ViewBar(props: {
 
   return (
     <nav
+      ref={setNav}
       aria-label={`Vistas da lateral ${SIDE_LABEL[props.side]}`}
       data-side={props.side}
       className={`flex shrink-0 gap-0.5 ${
         props.orientation === "vertical" ? "flex-col items-center px-1 py-2" : "flex-wrap items-center px-2 py-1"
       } ${props.className ?? ""}`}
     >
-      {props.views.map((v) => {
+      {shown.map((v) => {
         const pressed = v.id === current?.id && visible;
         return (
           <button
@@ -175,6 +232,18 @@ export function ViewBar(props: {
           </button>
         );
       })}
+      {overflows && (
+        <button
+          type="button"
+          title={collapsed ? `Mostrar todas as vistas (${hidden} ocultas)` : "Recolher a barra de vistas"}
+          aria-label={collapsed ? `Mostrar todas as vistas (${hidden} ocultas)` : "Recolher a barra de vistas"}
+          aria-expanded={!collapsed}
+          onClick={() => setBarCollapsed(settings, props.side, !collapsed)}
+          className="flex h-7 w-7 items-center justify-center rounded-control text-faint hover:bg-hover hover:text-fg"
+        >
+          {collapsed ? <ChevronsDown size={16} /> : <ChevronsUp size={16} />}
+        </button>
+      )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </nav>
   );
@@ -187,8 +256,8 @@ export function WindowBar({ position }: { position: "window-top" | "window-botto
     <div
       className={`flex shrink-0 items-start justify-between gap-2 bg-frame ${position === "window-top" ? "border-b" : "border-t"} border-line`}
     >
-      <ViewBar side="left" orientation="horizontal" toggles views={views.left} />
-      <ViewBar side="right" orientation="horizontal" toggles views={views.right} />
+      <ViewBar side="left" orientation="horizontal" toggles views={views.left} className="min-w-0 flex-1" />
+      <ViewBar side="right" orientation="horizontal" toggles views={views.right} className="min-w-0 flex-1 justify-end" />
     </div>
   );
 }
