@@ -90,25 +90,20 @@ body.mo-resizing * {
   user-select: none;
 }
 
-/* Em telas estreitas o painel lateral vira uma gaveta sobre o documento. */
-.mo-sidebar-scrim {
-  display: none;
+/*
+ * Lateral flutuante (ADR-036): abre por cima dos editores, com sombra. Em
+ * janela estreita as duas laterais flutuam, e o véu escurece o documento.
+ */
+.mo-side-floating {
+  box-shadow: var(--mo-shadow-floating);
 }
-@media (max-width: 899px) {
-  .mo-sidebar {
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    z-index: 20;
-    box-shadow: var(--mo-shadow-floating);
-  }
-  .mo-sidebar-scrim {
-    display: block;
-    position: absolute;
-    inset: 0;
-    z-index: 15;
-    background: var(--mo-scrim);
-  }
+.mo-side-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+}
+.mo-side-scrim[data-narrow] {
+  background: var(--mo-scrim);
 }
 
 /* Abas e grupos do dockview com os tokens do MORPHÈA: moldura densa, linhas finas. */

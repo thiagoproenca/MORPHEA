@@ -1,4 +1,5 @@
-import type { Unsubscribe } from "@morphea/core";
+import { placeViews, readLayout, resetLayout, type Unsubscribe } from "@morphea/core";
+import { showView } from "./Sidebar";
 import { defaultDocumentType, NOTE_DOCUMENT_TYPE } from "./doc-types";
 import type { CommandDefinition } from "@morphea/plugin-api";
 import type { DocumentPanelParams } from "../editors/EditorArea";
@@ -164,6 +165,57 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
       },
     },
   ];
+  commands.push(
+    {
+      id: "workbench.layout",
+      title: "Disposição da janela",
+      category: "Preferências",
+      icon: "layout-dashboard",
+      run: () => ui.update({ layoutDialog: true, palette: null }),
+    },
+    {
+      id: "workbench.resetLayout",
+      title: "Restaurar disposição padrão",
+      category: "Preferências",
+      icon: "rotate-ccw",
+      run: () => resetLayout(settings),
+    },
+  );
   const stops = commands.map((c) => host.commands.register(c));
-  return () => stops.forEach((s) => s());
+
+  // Um comando por vista ("Vista: Lixeira"): o caminho quando a barra de
+  // vistas está oculta. Acompanha as vistas que plugins registram depois.
+  const viewCommands = new Map<string, Unsubscribe>();
+  const syncViewCommands = () => {
+    const views = host.views.all();
+    for (const [id, stop] of viewCommands) {
+      if (!views.some((v) => v.id === id)) {
+        stop();
+        viewCommands.delete(id);
+      }
+    }
+    for (const view of views) {
+      if (viewCommands.has(view.id)) continue;
+      viewCommands.set(
+        view.id,
+        host.commands.register({
+          id: `workbench.view.${view.id}`,
+          title: `Vista: ${view.title}`,
+          category: "Exibir",
+          icon: view.icon,
+          run: () => {
+            const placed = placeViews(readLayout(settings), host.views.all());
+            showView(services, placed.right.includes(view.id) ? "right" : "left", view.id, false);
+          },
+        }),
+      );
+    }
+  };
+  syncViewCommands();
+  const stopViews = host.views.events.on("changed", syncViewCommands);
+  return () => {
+    stops.forEach((s) => s());
+    stopViews();
+    for (const stop of viewCommands.values()) stop();
+  };
 }

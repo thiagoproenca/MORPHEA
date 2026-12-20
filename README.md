@@ -6,7 +6,7 @@ A especificação completa (v0.3) está no documento "MORPHÈA — Especificaç�
 
 ## Estado
 
-**M0 — Fundação: concluído.** Em andamento: M1 — Página (editor de blocos, metadados, wikilinks, busca no Space). Feito no M1: lixeira (ADR-027); Página em blocos com BlockNote (ADR-031, ADR-032); wikilinks e backlinks nas Páginas e nas Notas (ADR-028, ADR-033, ADR-034); Metadados com propriedades tipadas (ADR-030, ADR-035).
+**M0 — Fundação: concluído.** Em andamento: M1 — Página (editor de blocos, metadados, wikilinks, busca no Space). Feito no M1: lixeira (ADR-027); Página em blocos com BlockNote (ADR-031, ADR-032); wikilinks e backlinks nas Páginas e nas Notas (ADR-028, ADR-033, ADR-034); Metadados com propriedades tipadas (ADR-030, ADR-035); disposição da janela configurável (ADR-036).
 
 | Passo | Conteúdo | Estado |
 | --- | --- | --- |

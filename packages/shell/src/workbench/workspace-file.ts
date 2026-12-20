@@ -11,8 +11,11 @@ export interface WorkspaceFile {
   readonly version: 1;
   /** `DockviewApi.toJSON()`. */
   readonly layout: unknown;
-  readonly sidebar: { readonly visible: boolean; readonly width: number };
+  /** Lateral esquerda: aberta, largura e vista ativa. */
+  readonly sidebar: { readonly visible: boolean; readonly width: number; readonly view?: string };
   readonly rightVisible: boolean;
+  /** Lateral direita: largura e vista ativa (ADR-036). Arquivos antigos não têm. */
+  readonly right?: { readonly width: number; readonly view: string };
   readonly expanded: readonly string[];
 }
 
@@ -44,7 +47,10 @@ function readBackup(backup?: LayoutBackup): WorkspaceFile | null {
 function parse(bytes: Uint8Array | null): WorkspaceFile | null {
   try {
     if (!bytes || bytes.length === 0) return null;
-    const data = JSON.parse(new TextDecoder().decode(bytes)) as Partial<WorkspaceFile>;
+    const data = JSON.parse(new TextDecoder().decode(bytes)) as Partial<WorkspaceFile> & {
+      sidebar?: { visible?: unknown; width?: unknown; view?: unknown };
+      right?: { width?: unknown; view?: unknown };
+    };
     if (data.version !== 1 || typeof data.sidebar !== "object" || data.sidebar === null) return null;
     return {
       version: 1,
@@ -52,8 +58,17 @@ function parse(bytes: Uint8Array | null): WorkspaceFile | null {
       sidebar: {
         visible: data.sidebar.visible !== false,
         width: typeof data.sidebar.width === "number" ? data.sidebar.width : 260,
+        ...(typeof data.sidebar.view === "string" ? { view: data.sidebar.view } : {}),
       },
       rightVisible: data.rightVisible === true,
+      ...(typeof data.right === "object" && data.right !== null
+        ? {
+            right: {
+              width: typeof data.right.width === "number" ? data.right.width : 260,
+              view: typeof data.right.view === "string" ? data.right.view : "",
+            },
+          }
+        : {}),
       expanded: Array.isArray(data.expanded) ? data.expanded.filter((x): x is string => typeof x === "string") : [],
     };
   } catch {

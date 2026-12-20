@@ -15,6 +15,19 @@ function useLinkRevision(): number {
  * aba ativa, com quantas vezes. Fica no painel direito.
  */
 export function Backlinks(): ReactElement {
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-bar shrink-0 items-center px-3">
+        <h2 className="text-small font-semibold uppercase tracking-wide text-muted">Backlinks</h2>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <BacklinksList />
+      </div>
+    </div>
+  );
+}
+
+function BacklinksList(): ReactElement {
   const services = useServices();
   const tree = useTree();
   useLinkRevision();

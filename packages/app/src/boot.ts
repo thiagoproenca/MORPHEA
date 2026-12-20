@@ -1,4 +1,4 @@
-import { MemorySpaceStore, registerAppearanceSettings, Settings, SettingsFile, USER_SETTINGS_PATH } from "@morphea/core";
+import { LAYOUT_SETTINGS, MemorySpaceStore, registerAppearanceSettings, Settings, SettingsFile, USER_SETTINGS_PATH } from "@morphea/core";
 import { PluginHost, type Workspace } from "@morphea/plugin-api";
 import { AppearanceController } from "@morphea/shell";
 import type { Platform } from "./platform";
@@ -20,6 +20,8 @@ export interface App {
 export async function boot(platform: Platform): Promise<App> {
   const settings = new Settings();
   registerAppearanceSettings(settings);
+  // Disposição da janela (ADR-036): registrada antes de ler as configurações do usuário.
+  for (const definition of LAYOUT_SETTINGS) settings.register(definition);
 
   const store = await platform.userStore().catch(() => null);
   const journal = platform.recoveryJournal;
