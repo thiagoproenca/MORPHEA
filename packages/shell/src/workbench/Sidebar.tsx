@@ -1,18 +1,91 @@
-import type { ViewDefinition, ViewLocation } from "@morphea/plugin-api";
-import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactElement } from "react";
-import { SIDEBAR_MAX, SIDEBAR_MIN } from "./store";
-import { Icon, useServices, useUi } from "./services";
+import {
+  LAYOUT_SETTING_IDS,
+  moveView,
+  placeViews,
+  readLayout,
+  saveViewPlacement,
+  type BarPosition,
+  type LayoutConfig,
+  type Side,
+  type SideMode,
+} from "@morphea/core";
+import type { ViewDefinition } from "@morphea/plugin-api";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from "react";
+import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { Icon, useServices, useUi, type WorkbenchServices } from "./services";
+import { SIDEBAR_MAX, SIDEBAR_MIN, type UiState } from "./store";
 
-function useViews(location: ViewLocation): ViewDefinition[] {
-  const { host } = useServices();
-  const cache = useRef<{ key: string; views: ViewDefinition[] } | null>(null);
-  const subscribe = useCallback((cb: () => void) => host.views.events.on("changed", cb), [host]);
-  // `getSnapshot` precisa devolver o mesmo array enquanto nada muda, senão o React entra em laço.
+/** Abaixo desta largura, as duas laterais abrem por cima dos editores. */
+export const NARROW_WIDTH = 900;
+
+export interface Disposition {
+  readonly config: LayoutConfig;
+  readonly views: Readonly<Record<Side, readonly ViewDefinition[]>>;
+}
+
+/**
+ * Disposição da janela (ADR-036) com as vistas já distribuídas pelas
+ * laterais. Muda quando as configurações ou as vistas registradas mudam.
+ */
+export function useDisposition(): Disposition {
+  const { host, settings } = useServices();
+  const cache = useRef<{ key: string; value: Disposition } | null>(null);
+  const subscribe = useCallback(
+    (cb: () => void) => {
+      const a = host.views.events.on("changed", cb);
+      const b = settings.watch(LAYOUT_SETTING_IDS, cb);
+      return () => {
+        a();
+        b();
+      };
+    },
+    [host, settings],
+  );
+  // Mesmo objeto enquanto nada muda, senão o React entra em laço.
   return useSyncExternalStore(subscribe, () => {
-    const views = host.views.all().filter((v) => v.defaultLocation === location);
-    const key = views.map((v) => v.id).join("|");
-    if (cache.current?.key !== key) cache.current = { key, views };
-    return cache.current.views;
+    const config = readLayout(settings);
+    const all = host.views.all();
+    const placed = placeViews(config, all);
+    const key = JSON.stringify([config, placed]);
+    if (cache.current?.key !== key) {
+      const byId = new Map(all.map((v) => [v.id, v]));
+      const pick = (ids: readonly string[]) => ids.map((id) => byId.get(id)).filter((v): v is ViewDefinition => !!v);
+      cache.current = { key, value: { config, views: { left: pick(placed.left), right: pick(placed.right) } } };
+    }
+    return cache.current.value;
+  });
+}
+
+/** Janela estreita: as laterais viram gavetas sobre os editores. */
+export function useNarrow(): boolean {
+  const subscribe = useCallback((cb: () => void) => {
+    window.addEventListener("resize", cb);
+    return () => window.removeEventListener("resize", cb);
+  }, []);
+  return useSyncExternalStore(subscribe, () => window.innerWidth < NARROW_WIDTH);
+}
+
+/** Modo que vale agora: na janela estreita, toda lateral flutua. */
+export function effectiveMode(config: LayoutConfig, side: Side, narrow: boolean): SideMode {
+  return narrow ? "floating" : config[side].mode;
+}
+
+const SIDE_STATE = {
+  left: { visible: "sidebarVisible", width: "sidebarWidth", view: "leftView" },
+  right: { visible: "rightVisible", width: "rightWidth", view: "rightView" },
+} as const;
+
+export function sideVisible(state: UiState, side: Side): boolean {
+  return state[SIDE_STATE[side].visible];
+}
+
+/** Abre a lateral com a vista pedida; clicar de novo na vista aberta recolhe (quando a barra fica fora da lateral). */
+export function showView(services: WorkbenchServices, side: Side, viewId: string, toggle: boolean): void {
+  const keys = SIDE_STATE[side];
+  services.ui.update((s) => {
+    const open = s[keys.visible] && s[keys.view] === viewId;
+    if (open && toggle) return { [keys.visible]: false } as Partial<UiState>;
+    return { [keys.visible]: true, [keys.view]: viewId } as Partial<UiState>;
   });
 }
 
@@ -30,23 +103,128 @@ function MountedView({ view }: { view: ViewDefinition }): ReactElement {
   return <div ref={ref} className="h-full" />;
 }
 
-/**
- * Painel lateral esquerdo: as vistas viram ícones no topo (Vistas, wireframe 1.0)
- * e a vista ativa ocupa o resto. Largura ajustável arrastando a borda.
- */
-export function LeftSidebar(): ReactElement | null {
-  const { ui } = useServices();
-  const views = useViews("left");
-  const active = useUi((s) => s.leftView);
-  const width = useUi((s) => s.sidebarWidth);
-  const view = views.find((v) => v.id === active) ?? views[0];
+const SIDE_LABEL: Record<Side, string> = { left: "esquerda", right: "direita" };
 
+/**
+ * Barra de vistas de uma lateral (a "Barra 1"). Vertical na borda ou entre a
+ * lateral e os editores; horizontal no topo ou na base da lateral, onde quebra
+ * linha para caber os ícones; ou dentro da faixa em toda a largura.
+ * Botão direito num ícone move a vista para a outra lateral.
+ */
+export function ViewBar(props: {
+  side: Side;
+  orientation: "vertical" | "horizontal";
+  /** Barra fora da lateral: clicar na vista aberta recolhe a lateral. */
+  toggles: boolean;
+  views: readonly ViewDefinition[];
+  className?: string;
+}): ReactElement | null {
+  const services = useServices();
+  const { host, settings, ui } = services;
+  const active = useUi((s) => s[SIDE_STATE[props.side].view]);
+  const visible = useUi((s) => sideVisible(s, props.side));
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  if (props.views.length === 0) return null;
+  const current = props.views.find((v) => v.id === active) ?? props.views[0];
+  const other: Side = props.side === "left" ? "right" : "left";
+
+  const openMenu = (event: React.MouseEvent, view: ViewDefinition) => {
+    event.preventDefault();
+    setMenu({
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        {
+          label: `Mover para a lateral ${SIDE_LABEL[other]}`,
+          icon: other === "left" ? "panel-left" : "panel-right",
+          run: () => {
+            saveViewPlacement(settings, moveView(readLayout(settings), host.views.all(), view.id, other));
+            showView(services, other, view.id, false);
+          },
+        },
+        { separator: true },
+        { label: "Disposição da janela…", icon: "layout-dashboard", run: () => ui.update({ layoutDialog: true }) },
+      ],
+    });
+  };
+
+  return (
+    <nav
+      aria-label={`Vistas da lateral ${SIDE_LABEL[props.side]}`}
+      data-side={props.side}
+      className={`flex shrink-0 gap-0.5 ${
+        props.orientation === "vertical" ? "flex-col items-center px-1 py-2" : "flex-wrap items-center px-2 py-1"
+      } ${props.className ?? ""}`}
+    >
+      {props.views.map((v) => {
+        const pressed = v.id === current?.id && visible;
+        return (
+          <button
+            key={v.id}
+            type="button"
+            title={v.title}
+            aria-label={v.title}
+            aria-pressed={pressed}
+            onClick={() => showView(services, props.side, v.id, props.toggles)}
+            onContextMenu={(e) => openMenu(e, v)}
+            className={`flex h-7 w-7 items-center justify-center rounded-control ${
+              pressed ? "bg-active text-fg" : "text-muted hover:bg-hover hover:text-fg"
+            }`}
+          >
+            <Icon name={v.icon} />
+          </button>
+        );
+      })}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </nav>
+  );
+}
+
+/** Faixa em toda a largura (layouts 2 e 4): vistas da esquerda no começo, da direita no fim. */
+export function WindowBar({ position }: { position: "window-top" | "window-bottom" }): ReactElement {
+  const { views } = useDisposition();
+  return (
+    <div
+      className={`flex shrink-0 items-start justify-between gap-2 bg-frame ${position === "window-top" ? "border-b" : "border-t"} border-line`}
+    >
+      <ViewBar side="left" orientation="horizontal" toggles views={views.left} />
+      <ViewBar side="right" orientation="horizontal" toggles views={views.right} />
+    </div>
+  );
+}
+
+/** Barra vertical de uma lateral, na borda da janela ou entre a lateral e os editores. */
+export function SideBarStrip({ side, position }: { side: Side; position: "outer" | "inner" }): ReactElement | null {
+  const { views } = useDisposition();
+  const border = (side === "left") === (position === "outer") ? "border-r" : "border-l";
+  return <ViewBar side={side} orientation="vertical" toggles views={views[side]} className={`bg-frame ${border} border-line`} />;
+}
+
+/**
+ * Uma lateral: a vista ativa, a barra de vistas quando ela fica no topo ou na
+ * base, e a borda de ajuste de largura. Fixa, ocupa espaço ao lado dos
+ * editores; flutuante, abre por cima deles com sombra e recolhe ao clicar fora.
+ */
+export function SidePanel({ side, floating }: { side: Side; floating: boolean }): ReactElement {
+  const services = useServices();
+  const { ui } = services;
+  const { config, views } = useDisposition();
+  const keys = SIDE_STATE[side];
+  const active = useUi((s) => s[keys.view]);
+  const width = useUi((s) => s[keys.width]);
+  const list = views[side];
+  const view = list.find((v) => v.id === active) ?? list[0];
+  const bar: BarPosition = config.barPosition;
+  const inside = bar === "top" || bar === "bottom";
+  const label = side === "left" ? "Painel de Projetos" : "Painel direito";
+
+  // Ajuste de largura pela borda que encosta nos editores.
+  const direction = side === "left" ? 1 : -1;
+  const setWidth = (w: number) => ui.update({ [keys.width]: Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, w)) } as Partial<UiState>);
   const startResize = (event: React.PointerEvent) => {
     const startX = event.clientX;
     const startWidth = width;
-    const move = (e: PointerEvent) => {
-      ui.update({ sidebarWidth: Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, startWidth + e.clientX - startX)) });
-    };
+    const move = (e: PointerEvent) => setWidth(startWidth + direction * (e.clientX - startX));
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
@@ -57,28 +235,34 @@ export function LeftSidebar(): ReactElement | null {
     window.addEventListener("pointerup", up);
   };
 
+  const position = floating
+    ? `mo-side-floating absolute inset-y-0 z-30 ${side === "left" ? "left-0 border-r" : "right-0 border-l"}`
+    : `relative ${side === "left" ? "border-r" : "border-l"}`;
+
   return (
-    <aside className="mo-sidebar relative flex shrink-0 flex-col border-r border-line bg-panel" style={{ width }} aria-label="Painel de Projetos">
-      {views.length > 1 && (
-        <nav className="flex h-bar shrink-0 items-center gap-0.5 border-b border-line px-2" aria-label="Vistas">
-          {views.map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              title={v.title}
-              aria-label={v.title}
-              aria-pressed={v.id === view?.id}
-              onClick={() => ui.update({ leftView: v.id })}
-              className={`flex h-7 w-7 items-center justify-center rounded-control ${
-                v.id === view?.id ? "bg-active text-fg" : "text-muted hover:bg-hover hover:text-fg"
-              }`}
-            >
-              <Icon name={v.icon} />
-            </button>
-          ))}
-        </nav>
+    <aside
+      className={`mo-sidebar flex shrink-0 flex-col border-line bg-panel ${position}`}
+      style={{ width }}
+      aria-label={label}
+      data-side={side}
+      data-floating={floating || undefined}
+    >
+      {inside && bar === "top" && list.length > 1 && (
+        <ViewBar side={side} orientation="horizontal" toggles={false} views={list} className="border-b border-line" />
       )}
-      <div className="min-h-0 flex-1">{view && <MountedView key={view.id} view={view} />}</div>
+      <div className="min-h-0 flex-1">
+        {view ? (
+          <MountedView key={view.id} view={view} />
+        ) : (
+          <div className="p-4 text-muted">
+            <p className="mb-1 font-medium text-fg">Lateral vazia</p>
+            <p>Mova uma vista para cá pelo botão direito num ícone, ou em Disposição da janela.</p>
+          </div>
+        )}
+      </div>
+      {inside && bar === "bottom" && list.length > 1 && (
+        <ViewBar side={side} orientation="horizontal" toggles={false} views={list} className="border-t border-line" />
+      )}
       <div
         role="separator"
         aria-orientation="vertical"
@@ -90,34 +274,12 @@ export function LeftSidebar(): ReactElement | null {
         onPointerDown={startResize}
         onKeyDown={(e) => {
           const step = e.key === "ArrowLeft" ? -16 : e.key === "ArrowRight" ? 16 : 0;
-          if (step) ui.update({ sidebarWidth: Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, width + step)) });
+          if (step) setWidth(width + direction * step);
         }}
-        className="absolute top-0 -right-1 z-10 h-full w-2 cursor-col-resize hover:bg-accent-subtle focus:bg-accent-subtle focus:outline-none"
+        className={`absolute top-0 z-10 h-full w-2 cursor-col-resize hover:bg-accent-subtle focus:bg-accent-subtle focus:outline-none ${
+          side === "left" ? "-right-1" : "-left-1"
+        }`}
       />
-    </aside>
-  );
-}
-
-/** Painel direito recolhível: backlinks, sumário e origem de referência chegam com o M1 e o M3. */
-export function RightSidebar(): ReactElement {
-  const views = useViews("right");
-  return (
-    <aside className="flex w-64 shrink-0 flex-col border-l border-line bg-panel" aria-label="Painel direito">
-      {views.length === 0 ? (
-        <div className="p-4 text-muted">
-          <p className="mb-1 font-medium text-fg">Painel direito</p>
-          <p>Backlinks, sumário e a origem de uma referência vão aparecer aqui.</p>
-        </div>
-      ) : (
-        views.map((v) => (
-          <section key={v.id} className="flex min-h-0 flex-1 flex-col">
-            <h2 className="flex h-bar items-center px-3 text-small font-semibold uppercase tracking-wide text-muted">{v.title}</h2>
-            <div className="min-h-0 flex-1">
-              <MountedView view={v} />
-            </div>
-          </section>
-        ))
-      )}
     </aside>
   );
 }

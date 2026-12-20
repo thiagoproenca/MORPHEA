@@ -17,14 +17,22 @@ export async function chooseTheme(page: Page, theme: "Claro" | "Escuro"): Promis
 
 /** Cria uma Página (o tipo padrão) pelo Explorador e dá nome a ela. */
 export async function newDocument(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name: "Nova página" }).first().click();
+  await explorerButton(page, "Nova página").click();
   await rename(page, name);
 }
 
 /** Cria uma Nota (texto puro) pelo botão do Explorador e dá nome a ela. */
 export async function newNote(page: Page, name: string): Promise<void> {
-  await page.getByRole("button", { name: "Nova nota" }).first().click();
+  await explorerButton(page, "Nova nota").click();
   await rename(page, name);
+}
+
+/**
+ * Botão da barra do Explorador. Na área vazia de editores há botões com o
+ * mesmo nome, e num Space novo ela pode aparecer antes da lateral.
+ */
+function explorerButton(page: Page, name: string) {
+  return page.getByRole("complementary", { name: "Painel de Projetos" }).getByRole("button", { name, exact: true });
 }
 
 async function rename(page: Page, name: string): Promise<void> {

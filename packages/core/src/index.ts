@@ -95,3 +95,20 @@ export {
   type ThemeSetting,
 } from "./appearance/appearance";
 export { listCssSnippets, loadCssSnippets, SNIPPETS_DIR, type CssSnippet } from "./appearance/snippets";
+export {
+  BAR_POSITIONS,
+  LAYOUT_SETTING_IDS,
+  LAYOUT_SETTINGS,
+  moveView,
+  placeViews,
+  readLayout,
+  resetLayout,
+  saveViewPlacement,
+  setLayout,
+  SIDE_MODES,
+  type BarPosition,
+  type LayoutConfig,
+  type PlaceableView,
+  type Side,
+  type SideMode,
+} from "./layout/layout";

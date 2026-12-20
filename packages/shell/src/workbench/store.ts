@@ -3,9 +3,14 @@ export interface UiState {
   sidebarVisible: boolean;
   sidebarWidth: number;
   rightVisible: boolean;
+  rightWidth: number;
   focusMode: boolean;
   /** Vista ativa no painel lateral esquerdo. */
   leftView: string;
+  /** Vista ativa no painel lateral direito. */
+  rightView: string;
+  /** Janela "Disposição da janela" aberta (ADR-036). */
+  layoutDialog: boolean;
   /** Documento da aba ativa, para o painel direito. */
   activeDoc: string | null;
   /** Painel de Metadados recolhido (vale para todas as abas). */
@@ -50,8 +55,11 @@ export function initialUiState(): UiState {
     sidebarVisible: !narrow,
     sidebarWidth: 260,
     rightVisible: false,
+    rightWidth: 260,
     focusMode: false,
     leftView: "workbench.explorer",
+    rightView: "",
+    layoutDialog: false,
     activeDoc: null,
     metadataCollapsed: false,
     palette: null,

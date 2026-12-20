@@ -1,9 +1,9 @@
-import type { Settings } from "@morphea/core";
+import { readLayout, type Settings, type SideMode } from "@morphea/core";
 import type { ActiveEditor, PluginHost, Workspace } from "@morphea/plugin-api";
 import type { DockviewApi } from "dockview-react";
 import { Minimize2 } from "lucide-react";
 import { createRoot } from "react-dom/client";
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { AppearanceController } from "../appearance";
 import { EditorArea, openDocumentIn, type DocumentPanelParams } from "../editors/EditorArea";
 import { Explorer } from "../explorer/Explorer";
@@ -19,7 +19,8 @@ import { registerWorkbenchCommands } from "./commands";
 import { installKeyboard } from "./keyboard";
 import { ConfirmDialog, Toasts } from "./Overlays";
 import { ServicesProvider, useServices, useUi, type WorkbenchServices } from "./services";
-import { LeftSidebar, RightSidebar } from "./Sidebar";
+import { LayoutDialog } from "./LayoutDialog";
+import { effectiveMode, NARROW_WIDTH, SidePanel, SideBarStrip, useDisposition, useNarrow, WindowBar } from "./Sidebar";
 import { UiStore } from "./store";
 import { Welcome } from "./Welcome";
 import { readWorkspaceFile, serializeWorkspace, writeWorkspaceFile, type WorkspaceFile } from "./workspace-file";
@@ -180,8 +181,9 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       return {
         version: 1,
         layout: dockApi.toJSON(),
-        sidebar: { visible: s.sidebarVisible, width: s.sidebarWidth },
+        sidebar: { visible: s.sidebarVisible, width: s.sidebarWidth, view: s.leftView },
         rightVisible: s.rightVisible,
+        right: { width: s.rightWidth, view: s.rightView },
         expanded: [...s.expanded],
       };
     };
@@ -229,11 +231,17 @@ export function Workbench(props: WorkbenchProps): ReactElement {
     void readWorkspaceFile(session.files, backup).then((file) => {
       if (cancelled) return;
       if (file) {
-        const narrow = window.innerWidth < 900;
+        const narrow = window.innerWidth < NARROW_WIDTH;
+        const layout = readLayout(services.settings);
+        // Lateral flutuante começa recolhida: aberta, cobriria o documento ao abrir o Space.
+        const startsOpen = (side: "left" | "right", visible: boolean) =>
+          visible && !narrow && layout[side].mode === "docked";
         services.ui.update({
-          sidebarVisible: narrow ? false : file.sidebar.visible,
+          sidebarVisible: startsOpen("left", file.sidebar.visible),
           sidebarWidth: file.sidebar.width,
-          rightVisible: file.rightVisible,
+          ...(file.sidebar.view ? { leftView: file.sidebar.view } : {}),
+          rightVisible: startsOpen("right", file.rightVisible),
+          ...(file.right ? { rightWidth: file.right.width, rightView: file.right.view } : {}),
           expanded: new Set(file.expanded.filter((id) => session.tree.get(id))),
         });
         try {
@@ -278,23 +286,41 @@ export function Workbench(props: WorkbenchProps): ReactElement {
 }
 
 function Frame({ onDockReady }: { onDockReady(api: DockviewApi): void }): ReactElement {
-  const sidebarVisible = useUi((s) => s.sidebarVisible);
+  const leftVisible = useUi((s) => s.sidebarVisible);
   const rightVisible = useUi((s) => s.rightVisible);
   const focusMode = useUi((s) => s.focusMode);
+  const narrow = useNarrow();
+  const { config } = useDisposition();
+  const bar = config.barPosition;
+  const leftMode = effectiveMode(config, "left", narrow);
+  const rightMode = effectiveMode(config, "right", narrow);
+  const show = !focusMode;
+  const floatingOpen = (leftVisible && leftMode === "floating") || (rightVisible && rightMode === "floating");
   return (
     <div className="mo-workbench flex h-full flex-col bg-frame font-ui text-ui text-fg" data-focus-mode={focusMode || undefined}>
-      {!focusMode && <TaskBar />}
+      {show && <TaskBar />}
+      {show && bar === "window-top" && <WindowBar position="window-top" />}
       <div className="relative flex min-h-0 flex-1">
-        {!focusMode && sidebarVisible && <LeftSidebar />}
-        {!focusMode && sidebarVisible && <SidebarScrim />}
-        <main className="min-w-0 flex-1" aria-label="Editores">
-          <EditorArea onReady={onDockReady} />
-        </main>
-        {!focusMode && rightVisible && <RightSidebar />}
+        {show && bar === "outer" && <SideBarStrip side="left" position="outer" />}
+        {show && leftVisible && leftMode === "docked" && <SidePanel side="left" floating={false} />}
+        {show && bar === "inner" && <SideBarStrip side="left" position="inner" />}
+        <div className="relative flex min-w-0 flex-1">
+          <main className="min-w-0 flex-1" aria-label="Editores">
+            <EditorArea onReady={onDockReady} />
+          </main>
+          {show && floatingOpen && <FloatingScrim narrow={narrow} leftMode={leftMode} rightMode={rightMode} />}
+          {show && leftVisible && leftMode === "floating" && <SidePanel side="left" floating />}
+          {show && rightVisible && rightMode === "floating" && <SidePanel side="right" floating />}
+        </div>
+        {show && bar === "inner" && <SideBarStrip side="right" position="inner" />}
+        {show && rightVisible && rightMode === "docked" && <SidePanel side="right" floating={false} />}
+        {show && bar === "outer" && <SideBarStrip side="right" position="outer" />}
       </div>
-      {!focusMode && <InformationBar />}
+      {show && bar === "window-bottom" && <WindowBar position="window-bottom" />}
+      {show && <InformationBar />}
       {focusMode && <FocusExit />}
       <CommandPalette />
+      <LayoutDialog />
       <ConfirmDialog />
       <Welcome />
       <Toasts />
@@ -302,10 +328,23 @@ function Frame({ onDockReady }: { onDockReady(api: DockviewApi): void }): ReactE
   );
 }
 
-/** Em tela estreita o painel é uma gaveta; tocar fora fecha. */
-function SidebarScrim(): ReactElement {
+/** Clicar fora de uma lateral flutuante, ou Esc, recolhe. Na janela estreita, escurece o documento. */
+function FloatingScrim(props: { narrow: boolean; leftMode: SideMode; rightMode: SideMode }): ReactElement {
   const { ui } = useServices();
-  return <div className="mo-sidebar-scrim" onClick={() => ui.update({ sidebarVisible: false })} />;
+  const close = useCallback(() => {
+    ui.update((s) => ({
+      sidebarVisible: props.leftMode === "floating" ? false : s.sidebarVisible,
+      rightVisible: props.rightMode === "floating" ? false : s.rightVisible,
+    }));
+  }, [ui, props.leftMode, props.rightMode]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !ui.get().palette && !ui.get().confirm && !ui.get().layoutDialog) close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close, ui]);
+  return <div className="mo-side-scrim" data-narrow={props.narrow || undefined} onClick={close} />;
 }
 
 function FocusExit(): ReactElement {
