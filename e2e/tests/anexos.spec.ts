@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import { createSpace, editor, newDocument, openDocument, reopen, waitSaved } from "./helpers";
 
 /** M1 passo 8a: anexos nas Páginas e capa (ADR-040). */
 
-const IMAGE = "e2e/fixtures/paisagem.png";
+// Relativo a este arquivo: o CI roda os testes de dentro de e2e/.
+const IMAGE = fileURLToPath(new URL("../fixtures/paisagem.png", import.meta.url));
 const cover = (page: Page) => page.getByRole("img", { name: "Capa" });
 
 test("capa: cor da galeria, imagem enviada que volta depois de recarregar, e remover", async ({ page }) => {
