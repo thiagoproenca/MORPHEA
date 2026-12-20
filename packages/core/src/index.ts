@@ -3,7 +3,7 @@ export { isValidOrderKey, keyBetween } from "./order";
 export { EventBus, type Unsubscribe } from "./events";
 export type { ContainerKind, DocumentDisplay, DocumentFont, NodeId, NodeKind, ParentId, TreeNode } from "./tree/types";
 export { DOCUMENT_FONTS, isContainer } from "./tree/types";
-export { formatIcon, isValidIcon, parseIcon, type ItemIcon } from "./tree/icon";
+export { formatIcon, isValidCover, isValidIcon, parseIcon, type ItemIcon } from "./tree/icon";
 export { MemoryTreeStore, type TreeStore } from "./tree/store";
 export { resolveTree, type Repair, type RepairReason, type ResolvedTree } from "./tree/resolve";
 export { TreeError, type TreeErrorCode } from "./tree/errors";

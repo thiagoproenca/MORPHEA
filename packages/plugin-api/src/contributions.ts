@@ -98,6 +98,11 @@ export interface ExportContext {
    * caminho quando há outro arquivo com o mesmo nome (como faz o Obsidian).
    */
   linkText(link: LinkRef): string;
+  /**
+   * Nome do arquivo de um anexo na exportação ("foto.png", dentro de
+   * anexos/), ou `null` se a referência não for de um anexo do Space. API 0.2.3.
+   */
+  attachment?(ref: string): string | null;
 }
 
 /**
@@ -116,6 +121,19 @@ export interface EditorContext {
   /** true para referências de outro Space e para a visão somente leitura. */
   readonly readOnly: boolean;
   readonly workspace: Workspace;
+  /** Anexos do documento (ADR-040). API 0.2.3; ausente onde não há onde guardar. */
+  readonly assets?: DocumentAssets;
+}
+
+/**
+ * Anexos: arquivos enviados, colados ou arrastados para dentro do documento.
+ * O documento guarda só a referência "asset:<hash>"; o app guarda os bytes.
+ */
+export interface DocumentAssets {
+  /** Guarda o arquivo e devolve a referência. Falha acima de 100 MB, com mensagem para a pessoa. */
+  upload(file: File): Promise<string>;
+  /** Endereço para mostrar o anexo (imagem, vídeo, download). Outros endereços voltam como estão. */
+  url(ref: string): Promise<string>;
 }
 
 export interface EditorInstance extends Disposable {

@@ -28,6 +28,7 @@ export function documentOptions(
   options: {
     readOnly: boolean;
     openIconPicker(): void;
+    openCoverPicker(): void;
     markdown?: { on: boolean; toggle(): void };
   },
 ): MenuItem[] {
@@ -54,7 +55,15 @@ export function documentOptions(
       run: options.openIconPicker,
     },
     ...(node.icon ? [{ label: "Remover ícone", icon: "x", disabled: frozen, run: () => run(() => tree.setIcon(id, null)) }] : []),
-    { label: "Capa (com os anexos)", icon: "image", disabled: true, run: () => undefined },
+    {
+      label: node.cover ? "Trocar capa…" : "Adicionar capa…",
+      icon: "image",
+      disabled: frozen,
+      run: options.openCoverPicker,
+    },
+    ...(node.cover
+      ? [{ label: "Remover capa", icon: "image-off", disabled: frozen, run: () => run(() => tree.setCover(id, null)) }]
+      : []),
     { separator: true },
     { label: "Largura total", icon: "move-horizontal", checked: node.fullWidth === true, run: () => display({ fullWidth: !node.fullWidth }) },
     { label: "Texto pequeno", icon: "a-arrow-down", checked: node.smallText === true, run: () => display({ smallText: !node.smallText }) },

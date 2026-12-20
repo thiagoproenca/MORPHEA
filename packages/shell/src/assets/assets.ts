@@ -1,0 +1,57 @@
+import type { DocumentAssets } from "@morphea/plugin-api";
+import type { SessionAssets } from "../session";
+
+/** O hash de uma referência "asset:<hash>", ou `null`. */
+export function assetHash(ref: string): string | null {
+  const match = /^asset:([0-9a-f]{64})$/.exec(ref);
+  return match ? (match[1] as string) : null;
+}
+
+/**
+ * Anexos para os editores (ADR-040): enviar guarda no Space; mostrar cria um
+ * endereço `blob:` uma vez por anexo, liberado ao fechar o Space.
+ */
+export class AssetUrls implements DocumentAssets {
+  private readonly urls = new Map<string, Promise<string>>();
+
+  constructor(private readonly store: SessionAssets | undefined) {}
+
+  get available(): boolean {
+    return this.store !== undefined;
+  }
+
+  async upload(file: File): Promise<string> {
+    if (!this.store) throw new Error("Este Space não aceita anexos");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return this.store.put(bytes, file.name, file.type);
+  }
+
+  url(ref: string): Promise<string> {
+    const hash = assetHash(ref);
+    if (!hash || !this.store) return Promise.resolve(ref);
+    let url = this.urls.get(hash);
+    if (!url) {
+      const store = this.store;
+      url = store.read(hash).then((bytes) => {
+        if (!bytes) throw new Error("Anexo não encontrado na pasta do Space");
+        const type = store.info(hash)?.mime ?? "application/octet-stream";
+        return URL.createObjectURL(new Blob([bytes.slice()], { type }));
+      });
+      // Falhou: tenta de novo da próxima vez.
+      url.catch(() => this.urls.delete(hash));
+      this.urls.set(hash, url);
+    }
+    return url;
+  }
+
+  /** Nome original do anexo, para baixar e exportar. */
+  name(ref: string): string | null {
+    const hash = assetHash(ref);
+    return hash ? (this.store?.info(hash)?.name ?? null) : null;
+  }
+
+  dispose(): void {
+    for (const url of this.urls.values()) void url.then(URL.revokeObjectURL, () => undefined);
+    this.urls.clear();
+  }
+}

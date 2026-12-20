@@ -19,7 +19,8 @@ const pageType: DocumentTypeDefinition = {
     run: (doc, _node, context) => {
       const links = doc.getArray<[string, string]>("links").toArray();
       const text = links.map(([target, name]) => `[[${context?.linkText(target ? { target, name } : { name }) ?? name}]]`);
-      return [doc.getText("t").toString(), ...text].filter(Boolean).join("\n") + "\n";
+      const files = doc.getArray<string>("assets").toArray().map((ref) => `![[${context?.attachment?.(ref) ?? "?"}]]`);
+      return [doc.getText("t").toString(), ...text, ...files].filter(Boolean).join("\n") + "\n";
     },
   },
 };
@@ -45,6 +46,12 @@ function setup(name = "Faculdade") {
     onSaveState: () => () => undefined,
     openDocument: async (id: string) => ({ doc: docOf(id), release: async () => undefined }),
     flush: async () => undefined,
+    assets: {
+      put: async () => "",
+      read: async (hash: string) => new TextEncoder().encode(`bytes de ${hash.slice(0, 4)}`),
+      info: (hash: string) =>
+        hash.startsWith("a") ? { name: "foto.png", mime: "image/png", size: 1 } : hash.startsWith("b") ? { name: "foto.png", mime: "image/png", size: 2 } : null,
+    },
   };
   const host = new PluginHost({ settings: new Settings(), workspace: {} as Workspace });
   host.documentTypes.register(pageType);
@@ -185,5 +192,25 @@ describe("exportar o Space", () => {
     expect(outro.id).toBeTruthy();
     // A visão Markdown mostra o mesmo texto da exportação.
     expect(await documentMarkdown(session, host, indice.id)).toBe(files["Faculdade/Índice.md"]);
+  });
+});
+
+describe("anexos na exportação (ADR-040)", () => {
+  it("vão para anexos/ com o nome original, sem repetir; a capa entra no frontmatter", async () => {
+    const { tree, session, host, docOf } = setup();
+    const a = `asset:${"a".repeat(64)}`;
+    const b = `asset:${"b".repeat(64)}`;
+    const aula = tree.createDocument({ name: "Aula", docType: "page" });
+    tree.setCover(aula.id, a);
+    docOf(aula.id).getArray<string>("assets").push([a, b, a]);
+    const result = await exportSpace(session, host);
+    const files = Object.fromEntries(Object.entries(unzipSync(result.zip)).map(([p, d]) => [p, strFromU8(d)]));
+    expect(Object.keys(files).sort()).toEqual([
+      "Faculdade/Aula.md",
+      "Faculdade/anexos/foto (2).png",
+      "Faculdade/anexos/foto.png",
+    ]);
+    expect(files["Faculdade/Aula.md"]).toBe('---\ncover: "[[foto.png]]"\n---\n\n![[foto.png]]\n![[foto (2).png]]\n![[foto.png]]\n');
+    expect(files["Faculdade/anexos/foto.png"]).toBe("bytes de aaaa");
   });
 });

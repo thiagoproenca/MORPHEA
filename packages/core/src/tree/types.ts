@@ -58,6 +58,13 @@ export interface TreeNode {
   font?: DocumentFont;
   /** Edição bloqueada: o documento abre só para leitura até desbloquear. */
   locked?: true;
+  /**
+   * Capa (ADR-040): "asset:<hash>" (imagem enviada) ou "color:<nome>" (cor ou
+   * gradiente da galeria). Só documentos.
+   */
+  cover?: string;
+  /** Posição vertical da imagem da capa, de 0 (topo) a 100 (base). Ausente = 50. */
+  coverY?: number;
 }
 
 /** Fonte do documento além da padrão, como no Notion. */

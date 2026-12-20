@@ -1,7 +1,8 @@
 import { TreeError, type NodeId } from "@morphea/core";
-import { FaceSlightlySmiling } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { FaceSlightlySmiling, Image as ImageIcon } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from "react";
 import { useServices, useTree } from "../workbench/services";
+import { coverColor } from "./covers";
 import { ItemIcon } from "./ItemIcon";
 
 /**
@@ -17,6 +18,8 @@ export function DocumentHeader(props: {
   onLeave(): void;
   /** Abre a escolha de ícone perto do botão clicado. */
   onOpenIconPicker(anchor: DOMRect): void;
+  /** Abre a escolha de capa perto do botão clicado. */
+  onOpenCoverPicker(anchor: DOMRect): void;
 }): ReactElement | null {
   const { session, ui } = useServices();
   const tree = useTree();
@@ -65,33 +68,61 @@ export function DocumentHeader(props: {
 
   if (!node) return null;
 
+  const missing = !props.readOnly && (!node.icon || !node.cover);
+  const addRow = missing && (
+    <div className="mb-1 flex h-6 items-center gap-1 opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100">
+      {!node.icon && (
+        <button
+          type="button"
+          onClick={(e) => props.onOpenIconPicker(e.currentTarget.getBoundingClientRect())}
+          className="-ml-1.5 flex items-center gap-1.5 rounded-control px-1.5 py-0.5 text-small text-faint hover:bg-hover hover:text-muted"
+        >
+          <FaceSlightlySmiling size={14} />
+          Adicionar ícone
+        </button>
+      )}
+      {!node.cover && (
+        <button
+          type="button"
+          onClick={(e) => props.onOpenCoverPicker(e.currentTarget.getBoundingClientRect())}
+          className={`${node.icon ? "-ml-1.5" : ""} flex items-center gap-1.5 rounded-control px-1.5 py-0.5 text-small text-faint hover:bg-hover hover:text-muted`}
+        >
+          <ImageIcon size={14} />
+          Adicionar capa
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <header className="mo-doc-header group/header flex shrink-0 justify-center px-6 pt-8">
+    <>
+      {node.cover && (
+        <Cover
+          docId={props.docId}
+          cover={node.cover}
+          y={node.coverY ?? 50}
+          readOnly={props.readOnly}
+          onChange={props.onOpenCoverPicker}
+        />
+      )}
+    <header className={`mo-doc-header group/header flex shrink-0 justify-center px-6 ${node.cover ? "" : "pt-8"}`}>
       <div className="w-full" style={{ maxWidth: "var(--mo-doc-width)" }}>
-        {node.icon ? (
+        {node.cover && !node.icon && <div className="h-4" />}
+        {!node.cover && addRow}
+        {node.icon && (
           <button
             type="button"
             aria-label="Trocar ícone"
             disabled={props.readOnly}
             onClick={(e) => props.onOpenIconPicker(e.currentTarget.getBoundingClientRect())}
-            className="-ml-1 mb-1 flex h-14 w-14 items-center justify-center rounded-control enabled:hover:bg-hover"
+            className={`-ml-1 mb-1 flex h-14 w-14 items-center justify-center rounded-control enabled:hover:bg-hover ${
+              node.cover ? "relative -mt-8" : ""
+            }`}
           >
             <ItemIcon icon={node.icon} fallback={props.fallbackIcon} size={44} className="text-muted" />
           </button>
-        ) : (
-          !props.readOnly && (
-            <div className="mb-1 flex h-6 items-center gap-1 opacity-0 transition-opacity group-hover/header:opacity-100 group-focus-within/header:opacity-100">
-              <button
-                type="button"
-                onClick={(e) => props.onOpenIconPicker(e.currentTarget.getBoundingClientRect())}
-                className="-ml-1.5 flex items-center gap-1.5 rounded-control px-1.5 py-0.5 text-small text-faint hover:bg-hover hover:text-muted focus-visible:opacity-100"
-              >
-                <FaceSlightlySmiling size={14} />
-                Adicionar ícone
-              </button>
-            </div>
-          )
         )}
+        {node.cover && addRow}
         <textarea
           ref={input}
           rows={1}
@@ -125,5 +156,114 @@ export function DocumentHeader(props: {
         />
       </div>
     </header>
+    </>
+  );
+}
+
+/**
+ * Faixa da capa (ADR-040): imagem (anexo) ou cor da galeria. Ao passar o
+ * mouse: trocar, reposicionar (só imagem, arrastando para cima e para baixo)
+ * e remover.
+ */
+function Cover(props: { docId: NodeId; cover: string; y: number; readOnly: boolean; onChange(anchor: DOMRect): void }): ReactElement {
+  const { session, assets } = useServices();
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [moving, setMoving] = useState<number | null>(null);
+  const image = props.cover.startsWith("asset:");
+
+  useEffect(() => {
+    if (!image) return;
+    let alive = true;
+    setFailed(false);
+    assets.url(props.cover).then(
+      (u) => alive && setUrl(u),
+      () => alive && setFailed(true),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [assets, image, props.cover]);
+
+  const y = moving ?? props.y;
+  const drag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (moving === null) return;
+    const start = event.clientY;
+    const from = moving;
+    const height = event.currentTarget.getBoundingClientRect().height;
+    const move = (e: PointerEvent) => setMoving(Math.min(100, Math.max(0, from - ((e.clientY - start) / height) * 100)));
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const button =
+    "rounded-control bg-elevated/90 px-2 py-1 text-small text-fg shadow-floating backdrop-blur hover:bg-elevated";
+
+  return (
+    <div
+      className={`group/cover relative h-[30vh] max-h-72 min-h-36 w-full shrink-0 overflow-hidden ${moving !== null ? "cursor-ns-resize" : ""}`}
+      role="img"
+      aria-label="Capa"
+      style={image ? undefined : { background: coverColor(props.cover) }}
+      onPointerDown={drag}
+    >
+      {image && url && !failed && (
+        <img
+          src={url}
+          alt=""
+          draggable={false}
+          className="pointer-events-none h-full w-full select-none object-cover"
+          style={{ objectPosition: `center ${y}%` }}
+        />
+      )}
+      {image && failed && (
+        <div className="flex h-full items-center justify-center bg-panel text-small text-faint">Imagem da capa não encontrada</div>
+      )}
+      {moving !== null && (
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 flex justify-center">
+          <span className="rounded-control bg-elevated/90 px-2 py-1 text-small text-fg">Arraste a imagem para reposicionar</span>
+        </div>
+      )}
+      {!props.readOnly && (
+        <div
+          className={`absolute bottom-2 right-3 flex gap-1 ${moving !== null ? "" : "opacity-0 group-hover/cover:opacity-100 group-focus-within/cover:opacity-100"}`}
+        >
+          {moving !== null ? (
+            <>
+              <button
+                type="button"
+                className={button}
+                onClick={() => {
+                  session.tree.setCover(props.docId, props.cover, moving);
+                  setMoving(null);
+                }}
+              >
+                Salvar posição
+              </button>
+              <button type="button" className={button} onClick={() => setMoving(null)}>
+                Cancelar
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className={button} onClick={(e) => props.onChange(e.currentTarget.getBoundingClientRect())}>
+                Trocar capa
+              </button>
+              {image && url && (
+                <button type="button" className={button} onClick={() => setMoving(props.y)}>
+                  Reposicionar
+                </button>
+              )}
+              <button type="button" className={button} onClick={() => session.tree.setCover(props.docId, null)}>
+                Remover capa
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

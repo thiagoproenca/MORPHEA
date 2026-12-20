@@ -39,7 +39,7 @@ test("atalhos de Markdown viram blocos, e tudo volta depois de recarregar", asyn
   await expect(editor(page, "Banco de Dados").locator("[data-content-type='checkListItem']")).toHaveText("Revisar a prova");
 });
 
-test("o menu “/” está em português, cria tabela e não oferece mídia por enquanto", async ({ page }) => {
+test("o menu “/” está em português, oferece mídia (ADR-040) e cria tabela", async ({ page }) => {
   await page.goto("/");
   await createSpace(page, "Faculdade");
   await newDocument(page, "Consultas");
@@ -50,7 +50,7 @@ test("o menu “/” está em português, cria tabela e não oferece mídia por 
   const menu = page.locator(".bn-suggestion-menu");
   await expect(menu).toBeVisible();
   await expect(menu.getByText("Lista de verificação")).toBeVisible();
-  await expect(menu.getByText("Imagem", { exact: true })).toHaveCount(0);
+  await expect(menu.getByText("Imagem", { exact: true })).toBeVisible();
   await page.keyboard.type("Tabela");
   await page.keyboard.press("Enter");
   await expect(box.locator("table")).toBeVisible();

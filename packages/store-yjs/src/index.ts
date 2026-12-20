@@ -5,6 +5,15 @@
  * navegador ou no desktop. Quem monta o app escolhe o armazenamento e chama
  * `openSpace`.
  */
+export {
+  ASSET_GRACE_MS,
+  AssetError,
+  ASSETS_DIR,
+  AssetStore,
+  MAX_ASSET_BYTES,
+  parseAssetRef,
+  type AssetInfo,
+} from "./assets";
 export { AutoSaver, type AutoSaveOptions } from "./autosave";
 export {
   DOCS_DIR,

@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useSyncExternalStore, type Reac
 import type { AppearanceController } from "../appearance";
 import type { LinkIndex } from "../knowledge/link-index";
 import type { SearchIndex } from "../knowledge/search-index";
+import type { AssetUrls } from "../assets/assets";
 import type { SpaceSession } from "../session";
 import type { UiState, UiStore } from "./store";
 
@@ -34,6 +35,8 @@ export interface WorkbenchServices {
   readonly links: LinkIndex;
   /** Busca no Space (ADR-029). */
   readonly search: SearchIndex;
+  /** Anexos para os editores (ADR-040). */
+  readonly assets: AssetUrls;
   /** Atalhos em vigor: padrões dos comandos com as trocas do app e do usuário. */
   keybindings(): KeybindingTable;
   openDocument(id: string, options?: OpenOptions): void;

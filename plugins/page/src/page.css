@@ -102,3 +102,26 @@
 .mo-page .mo-wikilink[data-status="trashed"] {
   text-decoration-line: underline line-through;
 }
+
+/* Painel de envio de anexos (ADR-040): o campo de arquivo com a cara do app. */
+:root .bn-root .bn-panel input[type="file"] {
+  width: 100%;
+  color: var(--mo-text-muted);
+  font: inherit;
+  font-size: var(--mo-font-size-small);
+}
+
+:root .bn-root .bn-panel input[type="file"]::file-selector-button {
+  margin-right: var(--mo-space-2);
+  padding: var(--mo-space-1) var(--mo-space-3);
+  border: 1px solid var(--mo-border);
+  border-radius: var(--mo-radius-control);
+  background: var(--mo-bg-panel);
+  color: var(--mo-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+:root .bn-root .bn-panel input[type="file"]::file-selector-button:hover {
+  background: var(--mo-bg-hover);
+}

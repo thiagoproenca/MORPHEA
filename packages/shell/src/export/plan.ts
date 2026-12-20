@@ -1,6 +1,8 @@
 import type { NodeId, ParentId, ResolvedTree, TreeNode } from "@morphea/core";
 import type { ExportContext, LinkRef, PluginHost } from "@morphea/plugin-api";
+import { assetHash } from "../assets/assets";
 import { resolveLink } from "../knowledge/links";
+import type { SessionAssets } from "../session";
 import { fold } from "../knowledge/search-index";
 
 /**
@@ -17,7 +19,15 @@ export interface ExportPlan {
   readonly skipped: readonly TreeNode[];
   /** Os wikilinks escritos como o Obsidian os acha: nome, ou caminho quando há outro igual. */
   readonly context: ExportContext;
+  /**
+   * Anexos citados até agora na exportação: hash → nome do arquivo em
+   * anexos/ (ADR-040). Preenchido enquanto os documentos são exportados.
+   */
+  readonly attachments: ReadonlyMap<string, string>;
 }
+
+/** Pasta dos anexos dentro da pasta do Space exportada. */
+export const ATTACHMENTS_DIR = "anexos";
 
 /** Caracteres que o Windows não aceita em nomes, e os que quebram um `[[link]]`. */
 const INVALID = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
@@ -46,7 +56,12 @@ class Folder {
   }
 }
 
-export function buildExportPlan(tree: ResolvedTree, host: PluginHost, spaceName: string): ExportPlan {
+export function buildExportPlan(
+  tree: ResolvedTree,
+  host: PluginHost,
+  spaceName: string,
+  assets?: SessionAssets,
+): ExportPlan {
   const files = new Map<NodeId, string>();
   const skipped: TreeNode[] = [];
   const extensionOf = (node: TreeNode) => host.documentTypes.get(node.docType ?? "")?.exporter?.extension;
@@ -102,12 +117,28 @@ export function buildExportPlan(tree: ResolvedTree, host: PluginHost, spaceName:
     return chosen;
   };
 
+  // Anexos: nome original, sem repetir dentro de anexos/ (o Obsidian acha pelo nome).
+  const attachments = new Map<string, string>();
+  const attachmentFolder = new Folder();
   const context: ExportContext = {
     linkText: (link: LinkRef) => {
       const resolved = resolveLink(tree, link);
       const id = resolved.status === "ok" ? resolved.id : undefined;
       return (id !== undefined ? linkPath(id) : undefined) ?? link.name;
     },
+    attachment: (ref: string) => {
+      const hash = assetHash(ref);
+      const info = hash ? assets?.info(hash) : null;
+      if (!hash || !info) return null;
+      const known = attachments.get(hash);
+      if (known) return known;
+      const dot = info.name.lastIndexOf(".");
+      const extension = dot > 0 ? safeName(info.name.slice(dot + 1)).replace(/\s/g, "") : "";
+      const base = safeName(dot > 0 ? info.name.slice(0, dot) : info.name);
+      const name = `${attachmentFolder.take(base, extension ? `.${extension}` : "")}${extension ? `.${extension}` : ""}`;
+      attachments.set(hash, name);
+      return name;
+    },
   };
-  return { files, skipped, context };
+  return { files, skipped, context, attachments };
 }
