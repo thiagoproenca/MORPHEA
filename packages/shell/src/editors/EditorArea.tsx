@@ -14,6 +14,8 @@ import { Metadata } from "../metadata/Metadata";
 import { createLabel, MARKDOWN_VIEW_TYPES } from "../workbench/doc-types";
 import { MarkdownView } from "./MarkdownView";
 import { Icon, useServices, useTree, useUi, type OpenOptions, type WorkbenchServices } from "../workbench/services";
+import { DocumentHeader } from "../header/DocumentHeader";
+import { ItemIcon } from "../header/ItemIcon";
 
 export interface DocumentPanelParams {
   docId: string;
@@ -202,10 +204,27 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
           <Icon name="code" size={16} />
         </button>
       )}
-      {type && state !== "error" && !showMarkdown && <Metadata docId={docId} readOnly={trashed} />}
       {showMarkdown && <MarkdownView docId={docId} />}
-      {/* O editor continua montado na visão Markdown: voltar não perde o cursor nem o histórico. */}
-      <div ref={containerRef} className={showMarkdown ? "hidden" : "min-h-0 flex-1"} />
+      {/*
+        Uma rolagem só para cabeçalho, propriedades e conteúdo: o título rola
+        junto com o texto, como no Notion (ADR-038). O editor cresce com o
+        conteúdo. Na visão Markdown ele continua montado, escondido: voltar não
+        perde o cursor nem o histórico.
+      */}
+      <div className={showMarkdown ? "hidden" : "mo-doc-scroll min-h-0 flex-1 overflow-y-auto"}>
+        <div className="flex min-h-full flex-col">
+          {state !== "error" && (
+            <DocumentHeader
+              docId={docId}
+              fallbackIcon={type?.icon ?? "file"}
+              readOnly={trashed}
+              onLeave={() => editors.get(props.api.id)?.instance.focus?.()}
+            />
+          )}
+          {type && state !== "error" && <Metadata docId={docId} readOnly={trashed} />}
+          <div ref={containerRef} className="mo-doc-content flex flex-1 flex-col" />
+        </div>
+      </div>
       {state === "no-editor" && (
         <Message
           icon={<Icon name="puzzle" size={28} />}
@@ -291,7 +310,7 @@ function DocumentTab(props: IDockviewPanelHeaderProps<DocumentPanelParams>): Rea
       }}
       title={node?.name}
     >
-      <Icon name={icon} size={14} className="shrink-0 text-muted" />
+      <ItemIcon icon={node?.icon} fallback={icon} size={14} className="text-muted" />
       <span className={`max-w-48 truncate ${preview ? "italic" : ""}`}>{node?.name ?? "Excluído"}</span>
       <button
         type="button"

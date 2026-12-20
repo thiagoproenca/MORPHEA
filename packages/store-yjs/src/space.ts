@@ -64,6 +64,9 @@ export interface RecoveryJournal {
 /** Origem das mudanças reaplicadas do diário: sujam o salvamento, para irem ao disco. */
 const JOURNAL_ORIGIN = Symbol("morphea.journal");
 
+/** Intervalo mínimo entre duas gravações de `editedAt` do mesmo documento. */
+export const EDIT_MARK_INTERVAL = 30_000;
+
 export interface OpenSpaceOptions extends AutoSaveOptions {
   /** Cria o Space se a pasta ainda não tiver `space.yjs`. Padrão: false. */
   create?: boolean;
@@ -129,6 +132,9 @@ export class YjsSpace {
   private closed = false;
   private collecting: Promise<string[]> | null = null;
   private collectAgain = false;
+  /** Última hora gravada em `editedAt` por documento, e a que espera (ADR-038). */
+  private readonly editMarks = new Map<NodeId, { last: number; pending: number; timer: ReturnType<typeof setTimeout> | null }>();
+  private readonly clock: () => number;
 
   /** Use `openSpace`. */
   constructor(
@@ -138,6 +144,7 @@ export class YjsSpace {
     options: OpenSpaceOptions,
   ) {
     this.saver = new AutoSaver(store, options);
+    this.clock = options.tree?.now ?? Date.now;
     this.journal = options.journal ?? null;
     // Gravou no disco: a cópia do diário não é mais necessária.
     this.saver.onSaved = (path) => {
@@ -219,7 +226,7 @@ export class YjsSpace {
     const path = documentPath(id);
     let pending = this.documents.get(id);
     if (!pending) {
-      pending = this.loadDocument(path);
+      pending = this.loadDocument(path, id);
       this.documents.set(id, pending);
       pending.catch(() => this.documents.delete(id));
     }
@@ -291,6 +298,13 @@ export class YjsSpace {
   /** Grava o que falta e libera todos os documentos. */
   async close(): Promise<void> {
     if (this.closed) return;
+    // A última edição de cada documento entra antes de gravar a árvore.
+    for (const [id, mark] of this.editMarks) {
+      if (mark.timer === null) continue;
+      clearTimeout(mark.timer);
+      mark.timer = null;
+      this.tree.markEdited(id, mark.pending);
+    }
     this.closed = true;
     try {
       await this.saver.close();
@@ -356,7 +370,7 @@ export class YjsSpace {
     return `${this.id}/${path}`;
   }
 
-  private async loadDocument(path: string): Promise<OpenDocument> {
+  private async loadDocument(path: string, id: NodeId): Promise<OpenDocument> {
     const doc = new Y.Doc();
     // Arquivo de 0 byte: a página fechou entre criar o arquivo e escrever nele.
     // Nenhum arquivo válido tem 0 byte; vale como documento ainda sem conteúdo.
@@ -364,10 +378,38 @@ export class YjsSpace {
     if (bytes) applyFile(doc, bytes, path);
     this.saver.register(path, () => Y.encodeStateAsUpdate(doc));
     doc.on("update", (_update: Uint8Array, origin: unknown) => {
-      if (origin !== LOAD_ORIGIN) this.saver.markDirty(path);
+      if (origin === LOAD_ORIGIN) return;
+      this.saver.markDirty(path);
+      this.noteEdit(id);
     });
     this.recover(path, doc);
     return { doc, refs: 0 };
+  }
+
+  /**
+   * O conteúdo de um documento mudou: guarda a hora em `editedAt`, no máximo
+   * uma vez a cada `EDIT_MARK_INTERVAL`, para não gravar a árvore a cada tecla.
+   * A última edição de uma rajada entra quando o intervalo termina.
+   */
+  private noteEdit(id: NodeId): void {
+    if (this.closed) return;
+    const now = this.clock();
+    let mark = this.editMarks.get(id);
+    if (!mark) this.editMarks.set(id, (mark = { last: -Infinity, pending: now, timer: null }));
+    mark.pending = now;
+    if (now - mark.last >= EDIT_MARK_INTERVAL) {
+      mark.last = now;
+      this.tree.markEdited(id, now);
+      return;
+    }
+    if (mark.timer !== null) return;
+    const current = mark;
+    current.timer = setTimeout(() => {
+      current.timer = null;
+      if (this.closed) return;
+      current.last = current.pending;
+      this.tree.markEdited(id, current.pending);
+    }, EDIT_MARK_INTERVAL - (now - mark.last));
   }
 
   private meta(): Y.Map<unknown> {

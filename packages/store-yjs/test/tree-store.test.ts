@@ -102,7 +102,7 @@ describe("YTreeStore", () => {
       for (const key of event.keysChanged) touched.add(key);
     });
     tree.rename("f1", "Avaliações");
-    expect([...touched].sort()).toEqual(["name", "updatedAt"]);
+    expect([...touched].sort()).toEqual(["editedAt", "name", "updatedAt"]);
   });
 
   it("remove campos opcionais que deixaram de existir", () => {

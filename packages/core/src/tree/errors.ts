@@ -8,7 +8,8 @@ export type TreeErrorCode =
   | "invalid-note"
   | "trashed"
   | "not-trashed"
-  | "invalid-property";
+  | "invalid-property"
+  | "invalid-icon";
 
 export class TreeError extends Error {
   constructor(

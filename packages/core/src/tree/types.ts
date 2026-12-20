@@ -42,6 +42,16 @@ export interface TreeNode {
    * inteiro e fica no armazenamento, não aqui. Ausente = sem propriedades.
    */
   properties?: Readonly<Record<string, PropertyValue>>;
+  /**
+   * Ícone do item (ADR-038): "emoji:🎓" ou "lucide:book-open". Ausente = o
+   * ícone do tipo.
+   */
+  icon?: string;
+  /**
+   * Última edição de conteúdo, nome ou propriedades (ADR-038). Mover não conta.
+   * Ausente = nunca editado depois de criado.
+   */
+  editedAt?: number;
 }
 
 export function isContainer(node: TreeNode): boolean {

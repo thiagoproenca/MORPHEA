@@ -25,13 +25,15 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
     display: "block",
     boxSizing: "border-box",
     width: "100%",
-    height: "100%",
+    // Cresce com o texto e preenche o espaço; quem rola é o documento (ADR-038).
+    flex: "1 0 auto",
+    overflow: "hidden",
     resize: "none",
     border: "0",
     outline: "none",
     margin: "0",
     // Linha confortável de ler, centralizada, como no Obsidian.
-    padding: "var(--mo-space-8) max(var(--mo-space-6), calc((100% - 46rem) / 2))",
+    padding: "var(--mo-space-3) max(var(--mo-space-6), calc((100% - 46rem) / 2)) var(--mo-space-8)",
     background: "var(--mo-bg-editor)",
     color: "var(--mo-text)",
     caretColor: "var(--mo-accent)",
@@ -42,14 +44,29 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
   } satisfies Partial<CSSStyleDeclaration>);
   // O invólucro posiciona a etiqueta do link e o menu `[[` sobre a caixa de texto.
   const wrapper = container.ownerDocument.createElement("div");
-  Object.assign(wrapper.style, { position: "relative", height: "100%" });
+  Object.assign(wrapper.style, { position: "relative", display: "flex", flexDirection: "column", flex: "1 0 auto" });
   wrapper.appendChild(area);
   container.appendChild(wrapper);
+
+  // Altura do texto: medir pede encolher a caixa um instante, e a rolagem do
+  // documento volta para onde estava.
+  const fit = () => {
+    const scroller = scrollParent(wrapper);
+    const top = scroller?.scrollTop ?? 0;
+    area.style.height = "0px";
+    area.style.height = `${area.scrollHeight}px`;
+    if (scroller) scroller.scrollTop = top;
+  };
+  // A largura muda a quebra de linha, e com ela a altura.
+  const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => fit());
+  resize?.observe(wrapper);
+  fit();
 
   let shown = area.value;
   const onInput = () => {
     applyTextChange(text, shown, area.value);
     shown = area.value;
+    fit();
   };
   // Mudança que não veio desta tela (outra aba, outro computador): atualiza mantendo o cursor.
   const onRemote = (event: Y.YTextEvent, transaction: Y.Transaction) => {
@@ -59,6 +76,7 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
     const end = transformIndex(area.selectionEnd, delta);
     shown = text.toString();
     area.value = shown;
+    fit();
     if (container.ownerDocument.activeElement === area) area.setSelectionRange(start, end);
   };
   // Tab insere tabulação em vez de sair do campo; Esc devolve o Tab à navegação.
@@ -78,6 +96,11 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
   area.addEventListener("focus", onFocus);
   text.observe(onRemote);
   const detachLinks = attachLinkUi(area, wrapper, context);
+  // O nome do documento muda pelo título ou pelo Explorador: o rótulo acompanha.
+  const stopLabel = context.workspace.onDocumentsChange?.(() => {
+    const name = context.workspace.documents?.().find((d) => d.id === context.node.id)?.name;
+    if (name) area.setAttribute("aria-label", name);
+  });
 
   return {
     focus: () => area.focus(),
@@ -88,6 +111,8 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
       onInput();
     },
     dispose: () => {
+      resize?.disconnect();
+      stopLabel?.();
       text.unobserve(onRemote);
       area.removeEventListener("input", onInput);
       area.removeEventListener("keydown", onKeyDown);
@@ -96,6 +121,16 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
       wrapper.remove();
     },
   };
+}
+
+/** O elemento que rola acima da caixa de texto, se houver. */
+function scrollParent(element: HTMLElement): HTMLElement | null {
+  const view = element.ownerDocument.defaultView;
+  for (let el = element.parentElement; el; el = el.parentElement) {
+    const overflow = view?.getComputedStyle(el).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return el;
+  }
+  return null;
 }
 
 /** `[[de]]` vira `[[para]]` no texto, numa só transação. Retorna quantos mudaram. */
@@ -118,7 +153,7 @@ export default definePlugin({
     id: "text",
     name: "Nota",
     version: "0.1.0",
-    minApiVersion: "0.2.1",
+    minApiVersion: "0.2.2",
     description: "Notas de texto puro, sem formatação, como os .txt do Obsidian.",
     author: "MORPHÈA",
   },

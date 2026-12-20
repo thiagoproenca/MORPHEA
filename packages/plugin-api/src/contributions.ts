@@ -100,6 +100,12 @@ export interface ExportContext {
   linkText(link: LinkRef): string;
 }
 
+/**
+ * O que o editor recebe ao montar. O elemento `container` é um item de
+ * flexbox em coluna, dentro da rolagem do documento, abaixo do título e das
+ * propriedades (ADR-038): o editor deve crescer com o conteúdo (por exemplo,
+ * `flex: 1`) e não rolar por dentro.
+ */
 export interface EditorContext {
   /** Conteúdo do documento; salvo sozinho pelo núcleo a cada mudança. */
   readonly doc: Y.Doc;
