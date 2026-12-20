@@ -1,4 +1,5 @@
 import { definePlugin, type EditorContext, type EditorInstance } from "@morphea/plugin-api";
+import { pageToMarkdown } from "./markdown";
 import { pageText, renameLinks, retargetLinks } from "./content";
 import { FRAGMENT_KEY } from "./keys";
 
@@ -40,7 +41,7 @@ export default definePlugin({
     id: "page",
     name: "Página",
     version: "0.1.0",
-    minApiVersion: "0.2.1",
+    minApiVersion: "0.2.2",
     description: "Documentos em blocos, como no Notion: títulos, listas, tarefas, código, citações e tabelas.",
     author: "MORPHÈA",
   },
@@ -51,6 +52,11 @@ export default definePlugin({
       icon: "file-text",
       createLabel: "Nova página",
       mount: mountLazily,
+      exporter: {
+        extension: "md",
+        mimeType: "text/markdown;charset=utf-8",
+        run: (doc, _node, context) => pageToMarkdown(doc.getXmlFragment(FRAGMENT_KEY), context),
+      },
       index: (doc) => {
         const { lines, headings, links } = pageText(doc.getXmlFragment(FRAGMENT_KEY));
         return { text: lines.join("\n"), headings, links };

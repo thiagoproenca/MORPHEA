@@ -6,6 +6,9 @@ export const DEFAULT_DOCUMENT_TYPE = "page";
 /** Tipo da Nota de texto puro (ADR-026). */
 export const NOTE_DOCUMENT_TYPE = "text";
 
+/** Tipos com a visão Markdown só para leitura (ADR-037): a Nota já é texto. */
+export const MARKDOWN_VIEW_TYPES: ReadonlySet<string> = new Set([DEFAULT_DOCUMENT_TYPE]);
+
 /** A Página, se estiver instalada; senão, o primeiro tipo registrado. */
 export function defaultDocumentType(host: PluginHost): DocumentTypeDefinition | undefined {
   return host.documentTypes.get(DEFAULT_DOCUMENT_TYPE) ?? host.documentTypes.all()[0];

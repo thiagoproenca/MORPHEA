@@ -3,7 +3,7 @@ import type { SpaceStore } from "@morphea/core";
 import { FsSpaceStore, tauriFileSystem } from "@morphea/store-fs";
 import { appConfigDir } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ask, open } from "@tauri-apps/plugin-dialog";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
 
 const fs = tauriFileSystem();
 const RECENT_PATH = "recent.json";
@@ -68,6 +68,13 @@ export const desktopPlatform: Platform = {
     return typeof path === "string" ? locationFor(path) : null;
   },
   createInBrowser: null,
+  saveFile: async (name, data) => {
+    // O caminho escolhido no diálogo passa a poder ser gravado pelo app.
+    const path = await save({ defaultPath: name, title: "Salvar exportação" });
+    if (!path) return false;
+    await fs.writeFile(path, data);
+    return true;
+  },
   confirm: (message) => ask(message, { title: "MORPHÈA", kind: "info", okLabel: "Sim", cancelLabel: "Não" }),
   recent: async (): Promise<RecentSpace[]> =>
     (await readRecent())

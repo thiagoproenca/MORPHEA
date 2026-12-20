@@ -9,6 +9,7 @@ import { EditorArea, openDocumentIn, type DocumentPanelParams } from "../editors
 import { Explorer } from "../explorer/Explorer";
 import { Backlinks } from "../knowledge/Backlinks";
 import { followLink } from "../knowledge/follow";
+import { downloadFile } from "../export/download";
 import { LinkIndex } from "../knowledge/link-index";
 import { Search } from "../knowledge/Search";
 import { SearchIndex } from "../knowledge/search-index";
@@ -45,6 +46,8 @@ export interface WorkbenchProps {
    * `PluginHost` repassar aos plugins; `null` quando o Workbench sai.
    */
   onWorkspace?(workspace: Workspace | null): void;
+  /** Como salvar um arquivo gerado; sem isto, o navegador baixa. */
+  saveFile?(name: string, data: Uint8Array, mimeType: string): Promise<boolean>;
 }
 
 const LAYOUT_SAVE_DELAY = 800;
@@ -92,6 +95,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       keybindings: () => host.keybindings(overrides),
       openDocument: (id, options) => openDocumentIn(s, id, options),
       switchSpace: props.onSwitchSpace,
+      saveFile: props.saveFile ?? downloadFile,
     };
     return s;
     // A sessão define o Workbench; trocar de Space monta outro.
