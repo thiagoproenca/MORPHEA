@@ -33,12 +33,12 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
     outline: "none",
     margin: "0",
     // Linha confortável de ler, centralizada, como no Obsidian.
-    padding: "var(--mo-space-3) max(var(--mo-space-6), calc((100% - 46rem) / 2)) var(--mo-space-8)",
+    padding: "var(--mo-space-3) max(var(--mo-space-6), calc((100% - var(--mo-doc-width, 46rem)) / 2)) var(--mo-space-8)",
     background: "var(--mo-bg-editor)",
     color: "var(--mo-text)",
     caretColor: "var(--mo-accent)",
-    fontFamily: "var(--mo-font-text)",
-    fontSize: "var(--mo-font-size-text)",
+    fontFamily: "var(--mo-doc-font, var(--mo-font-text))",
+    fontSize: "var(--mo-doc-font-size, var(--mo-font-size-text))",
     lineHeight: "var(--mo-line-height-text)",
     tabSize: "4",
   } satisfies Partial<CSSStyleDeclaration>);

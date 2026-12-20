@@ -23,7 +23,6 @@ export function seedDemo(tree: SpaceTree, host: PluginHost): Map<string, DemoCon
   };
 
   const bd = tree.createStructure({ kind: "project", name: "Banco de Dados" });
-  tree.setIcon(bd.id, "emoji:🗄️");
   const bdNote = tree.attachNote(bd.id, { docType: pageType });
   if (pageType === "page") {
     content.set(bdNote.id, {
@@ -49,7 +48,7 @@ export function seedDemo(tree: SpaceTree, host: PluginHost): Map<string, DemoCon
   const trabalho = tree.createStructure({ kind: "project", name: "Trabalho final", parentId: bd.id });
   page("Proposta", trabalho.id);
   page("Diagrama ER", trabalho.id);
-  page(
+  const resumo = page(
     "Resumo de normalização",
     bd.id,
     [
@@ -59,10 +58,10 @@ export function seedDemo(tree: SpaceTree, host: PluginHost): Map<string, DemoCon
       "Dica: Ctrl+Shift+D insere a data de hoje (plugin de exemplo).",
     ].join("\n\n"),
   );
+  tree.setIcon(resumo.id, "emoji:📘");
 
   const calc = tree.createStructure({ kind: "project", name: "Cálculo II" });
-  tree.setIcon(calc.id, "lucide:sigma");
-  page("Integrais por partes", calc.id);
+  tree.setIcon(page("Integrais por partes", calc.id).id, "lucide:sigma");
   page("Lista 3", calc.id);
 
   const arquivo = tree.createStructure({ kind: "folder", name: "Arquivo" });

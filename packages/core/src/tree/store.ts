@@ -1,4 +1,4 @@
-import type { PropertyType } from "../properties/types";
+import type { PropertyType, PropertyVisibility } from "../properties/types";
 import type { NodeId, TreeNode } from "./types";
 
 /**
@@ -17,6 +17,10 @@ export interface TreeStore {
   propertyTypes(): ReadonlyMap<string, PropertyType>;
   /** Define ou apaga (`null`) o tipo de uma propriedade. */
   setPropertyType(name: string, type: PropertyType | null): void;
+  /** Visibilidade escolhida de cada propriedade, para o Space inteiro (ADR-038). */
+  propertyVisibilities(): ReadonlyMap<string, PropertyVisibility>;
+  /** Define ou apaga (`null`, volta ao padrão) a visibilidade de uma propriedade. */
+  setPropertyVisibility(name: string, visibility: PropertyVisibility | null): void;
   /** Muda sempre que o conteúdo muda; usado para cache. */
   readonly version: number;
 }
@@ -25,6 +29,7 @@ export interface TreeStore {
 export class MemoryTreeStore implements TreeStore {
   private readonly nodes = new Map<NodeId, TreeNode>();
   private readonly types = new Map<string, PropertyType>();
+  private readonly visibilities = new Map<string, PropertyVisibility>();
   private _version = 0;
 
   get version(): number {
@@ -60,6 +65,16 @@ export class MemoryTreeStore implements TreeStore {
   setPropertyType(name: string, type: PropertyType | null): void {
     if (type === null) this.types.delete(name);
     else this.types.set(name, type);
+    this._version++;
+  }
+
+  propertyVisibilities(): ReadonlyMap<string, PropertyVisibility> {
+    return new Map(this.visibilities);
+  }
+
+  setPropertyVisibility(name: string, visibility: PropertyVisibility | null): void {
+    if (visibility === null) this.visibilities.delete(name);
+    else this.visibilities.set(name, visibility);
     this._version++;
   }
 }

@@ -2,18 +2,22 @@ import { EventBus } from "../events";
 import { ulid } from "../ids";
 import { keyBetween } from "../order";
 import {
+  defaultVisibility,
   isPropertyValue,
+  isSystemProperty,
   MAX_PROPERTY_NAME_LENGTH,
+  PROPERTY_VISIBILITIES,
   sameValue,
   typeOfValue,
   type PropertyType,
   type PropertyValue,
+  type PropertyVisibility,
 } from "../properties/types";
 import { TreeError } from "./errors";
 import { isValidIcon } from "./icon";
 import { resolveTree, type Repair, type ResolvedTree } from "./resolve";
 import type { TreeStore } from "./store";
-import type { ContainerKind, NodeId, ParentId, TreeNode } from "./types";
+import { DOCUMENT_FONTS, type ContainerKind, type DocumentDisplay, type NodeId, type ParentId, type TreeNode } from "./types";
 
 export const MAX_NAME_LENGTH = 255;
 
@@ -63,6 +67,8 @@ function validatePropertyName(name: string): string {
     throw new TreeError("invalid-property", `O nome da propriedade passa de ${MAX_PROPERTY_NAME_LENGTH} caracteres`);
   }
   if (/[\n\r]/.test(trimmed)) throw new TreeError("invalid-property", "O nome da propriedade não pode ter quebra de linha");
+  // "$" no começo é das propriedades do sistema, como "$created" (ADR-038).
+  if (trimmed.startsWith("$")) throw new TreeError("invalid-property", "O nome da propriedade não pode começar com $");
   return trimmed;
 }
 
@@ -162,6 +168,8 @@ export class SpaceTree {
   /** Troca o ícone do item; `null` volta ao ícone do tipo (ADR-038). */
   setIcon(id: NodeId, icon: string | null): TreeNode {
     const node = this.require(id);
+    // O ícone padrão é o que mostra se o item é projeto ou pasta (ADR-038).
+    if (node.kind !== "document") throw new TreeError("not-a-document", "Só documentos têm ícone");
     if (icon !== null && !isValidIcon(icon)) throw new TreeError("invalid-icon", "Ícone inválido");
     if ((node.icon ?? null) === icon) return node;
     const time = this.now();
@@ -191,6 +199,53 @@ export class SpaceTree {
 
   propertyType(name: string): PropertyType | undefined {
     return this.store.propertyTypes().get(name);
+  }
+
+  /** Onde a propriedade aparece nos documentos do Space (ADR-038). */
+  propertyVisibility(name: string): PropertyVisibility {
+    return this.store.propertyVisibilities().get(name) ?? defaultVisibility(name);
+  }
+
+  setPropertyVisibility(name: string, visibility: PropertyVisibility): void {
+    const valid = isSystemProperty(name) ? name : validatePropertyName(name);
+    if (!PROPERTY_VISIBILITIES.includes(visibility)) throw new TreeError("invalid-property", "Visibilidade inválida");
+    if (this.propertyVisibility(valid) === visibility) return;
+    // A visibilidade padrão não é gravada: mudar o padrão depois vale para quem não escolheu.
+    const stored = visibility === defaultVisibility(valid) ? null : visibility;
+    this.store.transact(() => this.store.setPropertyVisibility(valid, stored));
+    this.events.emit("tree.changed", { ids: [] });
+  }
+
+  /**
+   * Visual e bloqueio de um documento (ADR-038). Não conta como edição: muda
+   * como o documento aparece, não o que ele diz.
+   */
+  setDisplay(id: NodeId, display: DocumentDisplay): TreeNode {
+    const node = this.require(id);
+    if (node.kind !== "document") throw new TreeError("not-a-document", "Só documentos têm opções de visual");
+    const updated: TreeNode = { ...node };
+    const flag = (key: "fullWidth" | "smallText" | "locked", on: boolean | undefined) => {
+      if (on === undefined) return;
+      if (on) updated[key] = true;
+      else delete updated[key];
+    };
+    flag("fullWidth", display.fullWidth);
+    flag("smallText", display.smallText);
+    flag("locked", display.locked);
+    if (display.font !== undefined) {
+      if (display.font === null) delete updated.font;
+      else if (DOCUMENT_FONTS.includes(display.font)) updated.font = display.font;
+      else throw new TreeError("invalid-display", "Fonte inválida");
+    }
+    const same =
+      updated.fullWidth === node.fullWidth &&
+      updated.smallText === node.smallText &&
+      updated.locked === node.locked &&
+      updated.font === node.font;
+    if (same) return node;
+    updated.updatedAt = this.now();
+    this.write([updated]);
+    return updated;
   }
 
   /**

@@ -15,6 +15,9 @@ import { createLabel, MARKDOWN_VIEW_TYPES } from "../workbench/doc-types";
 import { MarkdownView } from "./MarkdownView";
 import { Icon, useServices, useTree, useUi, type OpenOptions, type WorkbenchServices } from "../workbench/services";
 import { DocumentHeader } from "../header/DocumentHeader";
+import { documentOptions, documentStyle } from "../header/DocumentOptions";
+import { IconPicker } from "../header/IconPicker";
+import { ContextMenu } from "../workbench/ContextMenu";
 import { ItemIcon } from "../header/ItemIcon";
 
 export interface DocumentPanelParams {
@@ -108,6 +111,11 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
   const node = tree.nodes.get(docId);
   // Na lixeira, o documento só pode ser lido; restaurado, volta a ser editável.
   const trashed = tree.trashed.has(docId);
+  // Bloqueado pelo menu Opções: só leitura até desbloquear (ADR-038).
+  const locked = node?.locked === true;
+  const readOnly = trashed || locked;
+  const [iconPicker, setIconPicker] = useState<DOMRect | null>(null);
+  const [options, setOptions] = useState<{ x: number; y: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   // `props.api.getParameters()` volta vazio dentro do painel no dockview 8:
   // os parâmetros atuais ficam aqui, atualizados a cada mudança.
@@ -145,7 +153,7 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
           return;
         }
         release = handle.release;
-        instance = type.mount(container, { doc: handle.doc, node, readOnly: trashed, workspace });
+        instance = type.mount(container, { doc: handle.doc, node, readOnly, workspace });
         editors.set(props.api.id, { node, docType, instance });
         // Editar fixa a aba provisória. Só conta mudança feita com o foco no
         // editor: o ajuste que um editor faz ao abrir um documento vazio, ou
@@ -180,7 +188,7 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
     };
     // O editor só é remontado se o documento ou o tipo mudarem; renomear não remonta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [docId, type, session, trashed]);
+  }, [docId, type, session, readOnly]);
 
   if (!node) {
     return <Message icon={<FileX size={28} />} title="Documento excluído" />;
@@ -188,21 +196,70 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
   const canShowMarkdown = state === "ready" && MARKDOWN_VIEW_TYPES.has(docType) && type?.exporter?.extension === "md";
   const showMarkdown = canShowMarkdown && markdown;
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-editor">
+    <div className="relative flex h-full flex-col overflow-hidden bg-editor" style={documentStyle(node)}>
       {trashed && <TrashBanner docId={docId} />}
-      {canShowMarkdown && (
-        <button
-          type="button"
-          aria-pressed={showMarkdown}
-          title={markdownTitle(services, showMarkdown)}
-          aria-label="Visão Markdown"
-          onClick={() => toggleMarkdownView(services, props.api.id)}
-          className={`absolute right-3 top-2 z-10 flex h-7 w-7 items-center justify-center rounded-control ${
-            showMarkdown ? "bg-accent-subtle text-fg" : "text-faint hover:bg-hover hover:text-muted"
-          }`}
-        >
-          <Icon name="code" size={16} />
-        </button>
+      <div className="absolute right-3 top-2 z-10 flex items-center gap-0.5">
+        {locked && !trashed && (
+          <button
+            type="button"
+            title="Edição bloqueada — clique para desbloquear"
+            onClick={() => session.tree.setDisplay(docId, { locked: false })}
+            className="flex h-7 items-center gap-1 rounded-control px-1.5 text-small text-faint hover:bg-hover hover:text-muted"
+          >
+            <Icon name="lock" size={14} />
+            Bloqueado
+          </button>
+        )}
+        {canShowMarkdown && (
+          <button
+            type="button"
+            aria-pressed={showMarkdown}
+            title={markdownTitle(services, showMarkdown)}
+            aria-label="Visão Markdown"
+            onClick={() => toggleMarkdownView(services, props.api.id)}
+            className={`flex h-7 w-7 items-center justify-center rounded-control ${
+              showMarkdown ? "bg-accent-subtle text-fg" : "text-faint hover:bg-hover hover:text-muted"
+            }`}
+          >
+            <Icon name="code" size={16} />
+          </button>
+        )}
+        {!trashed && (
+          <button
+            type="button"
+            aria-label="Opções do documento"
+            aria-haspopup="menu"
+            title="Opções do documento"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setOptions({ x: r.right - 208, y: r.bottom + 4 });
+            }}
+            className="flex h-7 w-7 items-center justify-center rounded-control text-faint hover:bg-hover hover:text-muted"
+          >
+            <Icon name="ellipsis" size={16} />
+          </button>
+        )}
+      </div>
+      {options && (
+        <ContextMenu
+          x={options.x}
+          y={options.y}
+          onClose={() => setOptions(null)}
+          items={documentOptions(services, node, {
+            readOnly,
+            openIconPicker: () => setIconPicker(new DOMRect(options.x, options.y, 0, 0)),
+            ...(canShowMarkdown ? { markdown: { on: showMarkdown, toggle: () => toggleMarkdownView(services, props.api.id) } } : {}),
+          })}
+        />
+      )}
+      {iconPicker && (
+        <IconPicker
+          anchor={iconPicker}
+          hasIcon={node.icon !== undefined}
+          onPick={(icon) => session.tree.setIcon(docId, icon)}
+          onRemove={() => session.tree.setIcon(docId, null)}
+          onClose={() => setIconPicker(null)}
+        />
       )}
       {showMarkdown && <MarkdownView docId={docId} />}
       {/*
@@ -217,11 +274,12 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
             <DocumentHeader
               docId={docId}
               fallbackIcon={type?.icon ?? "file"}
-              readOnly={trashed}
+              readOnly={readOnly}
               onLeave={() => editors.get(props.api.id)?.instance.focus?.()}
+              onOpenIconPicker={setIconPicker}
             />
           )}
-          {type && state !== "error" && <Metadata docId={docId} readOnly={trashed} />}
+          {type && state !== "error" && <Metadata docId={docId} readOnly={readOnly} />}
           <div ref={containerRef} className="mo-doc-content flex flex-1 flex-col" />
         </div>
       </div>

@@ -8,6 +8,10 @@ import {
   type TreeNode,
   type TreeStore,
   isValidIcon,
+  DOCUMENT_FONTS,
+  PROPERTY_VISIBILITIES,
+  type PropertyVisibility,
+  type DocumentFont,
 } from "@morphea/core";
 import * as Y from "yjs";
 
@@ -16,6 +20,8 @@ export const NODES_KEY = "nodes";
 
 /** Tipo de cada propriedade, para o Space inteiro (ADR-030). */
 export const PROPERTY_TYPES_KEY = "propertyTypes";
+/** Visibilidade escolhida de cada propriedade (ADR-038); a padrão não é gravada. */
+export const PROPERTY_VISIBILITY_KEY = "propertyVisibility";
 
 /** Campo do nó com as propriedades: um `Y.Map` aninhado, gravado chave a chave. */
 const PROPERTIES_FIELD = "properties";
@@ -26,7 +32,17 @@ type Field = keyof TreeNode;
 type NodeMap = Y.Map<unknown>;
 
 const KINDS: ReadonlySet<string> = new Set<NodeKind>(["project", "folder", "document"]);
-const OPTIONAL_FIELDS = ["docType", "role", "trashedAt", "icon", "editedAt"] as const satisfies readonly Field[];
+const OPTIONAL_FIELDS = [
+  "docType",
+  "role",
+  "trashedAt",
+  "icon",
+  "editedAt",
+  "fullWidth",
+  "smallText",
+  "font",
+  "locked",
+] as const satisfies readonly Field[];
 
 /**
  * `TreeStore` sobre um `Y.Doc` (o `space.yjs`).
@@ -44,6 +60,7 @@ const OPTIONAL_FIELDS = ["docType", "role", "trashedAt", "icon", "editedAt"] as 
 export class YTreeStore implements TreeStore {
   private readonly nodes: Y.Map<NodeMap>;
   private readonly types: Y.Map<unknown>;
+  private readonly visibilities: Y.Map<unknown>;
   private _version = 0;
 
   constructor(
@@ -54,6 +71,10 @@ export class YTreeStore implements TreeStore {
     this.nodes = doc.getMap<NodeMap>(NODES_KEY);
     this.types = doc.getMap<unknown>(PROPERTY_TYPES_KEY);
     this.types.observe(() => {
+      this._version++;
+    });
+    this.visibilities = doc.getMap<unknown>(PROPERTY_VISIBILITY_KEY);
+    this.visibilities.observe(() => {
       this._version++;
     });
     // Mudanças vindas de fora (carregamento, outro computador) também invalidam caches.
@@ -120,6 +141,24 @@ export class YTreeStore implements TreeStore {
     this.transact(() => {
       if (type === null) this.types.delete(name);
       else if (this.types.get(name) !== type) this.types.set(name, type);
+    });
+    this._version++;
+  }
+
+  propertyVisibilities(): ReadonlyMap<string, PropertyVisibility> {
+    const out = new Map<string, PropertyVisibility>();
+    for (const [name, visibility] of this.visibilities.entries()) {
+      if (typeof visibility === "string" && (PROPERTY_VISIBILITIES as readonly string[]).includes(visibility)) {
+        out.set(name, visibility as PropertyVisibility);
+      }
+    }
+    return out;
+  }
+
+  setPropertyVisibility(name: string, visibility: PropertyVisibility | null): void {
+    this.transact(() => {
+      if (visibility === null) this.visibilities.delete(name);
+      else if (this.visibilities.get(name) !== visibility) this.visibilities.set(name, visibility);
     });
     this._version++;
   }
@@ -194,6 +233,16 @@ function readNode(id: string, map: unknown): TreeNode | undefined {
   if (typeof icon === "string" && isValidIcon(icon)) node.icon = icon;
   const editedAt = map.get("editedAt");
   if (typeof editedAt === "number") node.editedAt = editedAt;
+  if (kind === "document") {
+    if (map.get("fullWidth") === true) node.fullWidth = true;
+    if (map.get("smallText") === true) node.smallText = true;
+    if (map.get("locked") === true) node.locked = true;
+    const font = map.get("font");
+    if (typeof font === "string" && (DOCUMENT_FONTS as readonly string[]).includes(font)) node.font = font as DocumentFont;
+  } else {
+    // Projeto e pasta não têm ícone (ADR-038): um antigo fica no arquivo, fora da leitura.
+    delete node.icon;
+  }
   const properties = readProperties(map);
   if (properties) node.properties = properties;
   return node;

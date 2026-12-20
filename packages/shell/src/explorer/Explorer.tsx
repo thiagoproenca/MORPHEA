@@ -13,6 +13,7 @@ import {
 import { ContextMenu, type MenuItem } from "../workbench/ContextMenu";
 import { createLabel, defaultDocumentType, NOTE_DOCUMENT_TYPE } from "../workbench/doc-types";
 import { Icon, useServices, useTree, useUi, type WorkbenchServices } from "../workbench/services";
+import { IconPicker } from "../header/IconPicker";
 import { ItemIcon } from "../header/ItemIcon";
 
 interface Row {
@@ -49,6 +50,7 @@ export function Explorer(): ReactElement {
   const [selected, setSelected] = useState<NodeId | null>(null);
   const [renaming, setRenaming] = useState<NodeId | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  const [iconPicker, setIconPicker] = useState<{ id: NodeId; anchor: DOMRect } | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -126,7 +128,14 @@ export function Explorer(): ReactElement {
     if (node) {
       items.push({ separator: true });
       if (node.kind === "document") {
-        items.push({ label: "Abrir ao lado", icon: "columns-2", run: () => services.openDocument(node.id, { split: true }) });
+        items.push(
+          { label: "Abrir ao lado", icon: "columns-2", run: () => services.openDocument(node.id, { split: true }) },
+          {
+            label: node.icon ? "Trocar ícone…" : "Adicionar ícone…",
+            icon: "face-slightly-smiling",
+            run: () => setIconPicker({ id: node.id, anchor: new DOMRect(event.clientX, event.clientY, 0, 0) }),
+          },
+        );
       } else {
         const hasNote = tree.noteOf.has(node.id);
         items.push(
@@ -304,6 +313,15 @@ export function Explorer(): ReactElement {
       </div>
       <SpaceSwitcher />
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+      {iconPicker && (
+        <IconPicker
+          anchor={iconPicker.anchor}
+          hasIcon={tree.nodes.get(iconPicker.id)?.icon !== undefined}
+          onPick={(icon) => tryRun(() => session.tree.setIcon(iconPicker.id, icon))}
+          onRemove={() => tryRun(() => session.tree.setIcon(iconPicker.id, null))}
+          onClose={() => setIconPicker(null)}
+        />
+      )}
     </div>
   );
 }
@@ -371,7 +389,8 @@ function TreeRow(props: {
       >
         <ChevronRight size={14} strokeWidth={2} className={`transition-transform duration-fast ${expanded ? "rotate-90" : ""}`} />
       </span>
-      <ItemIcon icon={node.icon} fallback={icon} className={node.kind === "project" ? "text-accent" : "text-muted"} />
+      {/* Projeto e pasta nunca têm ícone próprio: o padrão mostra o que são (ADR-038). */}
+      <ItemIcon icon={node.kind === "document" ? node.icon : undefined} fallback={icon} className={node.kind === "project" ? "text-accent" : "text-muted"} />
       {props.renaming ? (
         <RenameInput initial={node.name} onDone={props.onRename} />
       ) : (
