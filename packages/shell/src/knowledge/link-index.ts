@@ -1,5 +1,5 @@
 import { isLinkValue, type LinkValue, type NodeId, type ResolvedTree, type Unsubscribe } from "@morphea/core";
-import type { LinkRef, PluginHost, Y } from "@morphea/plugin-api";
+import type { IndexedContent, LinkRef, PluginHost, Y } from "@morphea/plugin-api";
 import type { SpaceSession } from "../session";
 import { normalizeName, resolveLink } from "./links";
 
@@ -34,6 +34,8 @@ export class LinkIndex {
   /** Avisado depois de atualizar os links de uma renomeação. */
   onRenamed: ((report: RenameReport) => void) | null = null;
   private readonly listeners = new Set<() => void>();
+  private readonly contentListeners = new Set<(id: NodeId, content: IndexedContent | null) => void>();
+  private started = false;
   private stopTree: Unsubscribe | null = null;
   private disposed = false;
   private version = 0;
@@ -59,6 +61,7 @@ export class LinkIndex {
       }
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
+    this.started = true;
     this.notify();
   }
 
@@ -97,6 +100,21 @@ export class LinkIndex {
         this.indexDoc(id, doc);
       }
     };
+  }
+
+  /** true depois que todos os documentos foram lidos pela primeira vez. */
+  get ready(): boolean {
+    return this.started;
+  }
+
+  /**
+   * Avisa o conteúdo lido de cada documento (para a busca, ADR-029): a cada
+   * leitura, e `null` quando o documento deixa de existir. A leitura é a mesma
+   * dos links, então abrir o Space lê cada documento uma vez só.
+   */
+  onContent(listener: (id: NodeId, content: IndexedContent | null) => void): Unsubscribe {
+    this.contentListeners.add(listener);
+    return () => this.contentListeners.delete(listener);
   }
 
   linksFrom(id: NodeId): readonly LinkRef[] {
@@ -139,12 +157,14 @@ export class LinkIndex {
     const node = this.session.tree.get(id);
     if (!node) return;
     const type = this.host.documentTypes.get(node.docType ?? "");
-    let links: readonly LinkRef[] = [];
+    let content: IndexedContent = { text: "" };
     try {
-      links = type?.index?.(doc).links ?? [];
+      content = type?.index?.(doc) ?? content;
     } catch {
-      // Um tipo que falha ao indexar não derruba o índice: fica sem links.
+      // Um tipo que falha ao indexar não derruba o índice: fica sem conteúdo.
     }
+    this.emitContent(id, content);
+    const links = content.links ?? [];
     if (sameLinks(this.entries.get(id), links)) {
       if (!this.entries.has(id)) this.entries.set(id, links);
       return;
@@ -157,6 +177,7 @@ export class LinkIndex {
     const node = this.session.tree.get(id);
     if (!node || !this.host.documentTypes.get(node.docType ?? "")?.index) {
       this.entries.set(id, []);
+      if (node) this.emitContent(id, { text: "" });
       return;
     }
     try {
@@ -169,7 +190,12 @@ export class LinkIndex {
     } catch {
       // Arquivo ilegível: o documento mostra o erro ao abrir; aqui fica sem links.
       this.entries.set(id, []);
+      this.emitContent(id, { text: "" });
     }
+  }
+
+  private emitContent(id: NodeId, content: IndexedContent | null): void {
+    for (const l of [...this.contentListeners]) l(id, content);
   }
 
   /** Espera as atualizações de renomeação em andamento (para testes e para fechar). */
@@ -184,6 +210,7 @@ export class LinkIndex {
       if (!node) {
         this.entries.delete(id);
         this.names.delete(id);
+        this.emitContent(id, null);
         continue;
       }
       if (node.kind !== "document") continue;

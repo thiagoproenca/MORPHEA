@@ -50,7 +50,7 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
       title: "Modo foco",
       category: "Exibir",
       icon: "maximize-2",
-      keybinding: "Mod+Shift+F",
+      keybinding: "Mod+Alt+F",
       run: () => ui.update((s) => ({ focusMode: !s.focusMode })),
     },
     {
@@ -166,6 +166,18 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
     },
   ];
   commands.push(
+    {
+      id: "workbench.search",
+      title: "Buscar no Space",
+      category: "Geral",
+      icon: "search",
+      keybinding: "Mod+Shift+F",
+      run: () => {
+        const placed = placeViews(readLayout(settings), host.views.all());
+        showView(services, placed.right.includes("workbench.search") ? "right" : "left", "workbench.search", false);
+        ui.update((s) => ({ searchFocus: s.searchFocus + 1, palette: null }));
+      },
+    },
     {
       id: "workbench.layout",
       title: "Disposição da janela",
