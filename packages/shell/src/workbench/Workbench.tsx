@@ -10,6 +10,8 @@ import { Explorer } from "../explorer/Explorer";
 import { Backlinks } from "../knowledge/Backlinks";
 import { followLink } from "../knowledge/follow";
 import { LinkIndex } from "../knowledge/link-index";
+import { Search } from "../knowledge/Search";
+import { SearchIndex } from "../knowledge/search-index";
 import { documentSummaries, resolveLink } from "../knowledge/links";
 import { Trash } from "../trash/Trash";
 import type { SpaceSession } from "../session";
@@ -58,6 +60,8 @@ export function Workbench(props: WorkbenchProps): ReactElement {
     const ui = new UiStore();
     const overrides = props.keybindingOverrides ?? {};
     const links = new LinkIndex(session, host);
+    // Criada antes de começar a ler: recebe o conteúdo de cada documento lido.
+    const search = new SearchIndex(session.tree, links);
     links.onRenamed = ({ to, links: count, documents }) =>
       ui.toast(
         `${count} ${count === 1 ? "link atualizado" : "links atualizados"} para “${to}” em ${documents} ${documents === 1 ? "documento" : "documentos"}`,
@@ -83,6 +87,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       isMac: props.isMac ?? /Mac|iPhone|iPad/.test(navigator.platform),
       editors: editorsRef.current,
       links,
+      search,
       dock: dockRef.current,
       keybindings: () => host.keybindings(overrides),
       openDocument: (id, options) => openDocumentIn(s, id, options),
@@ -142,8 +147,24 @@ export function Workbench(props: WorkbenchProps): ReactElement {
           return { dispose: () => queueMicrotask(() => root.unmount()) };
         },
       }),
+      host.views.register({
+        id: "workbench.search",
+        title: "Busca",
+        icon: "search",
+        defaultLocation: "left",
+        mount(container) {
+          const root = createRoot(container);
+          root.render(
+            <ServicesProvider value={services}>
+              <Search />
+            </ServicesProvider>,
+          );
+          return { dispose: () => queueMicrotask(() => root.unmount()) };
+        },
+      }),
       installKeyboard(services),
       () => services.links.dispose(),
+      () => services.search.dispose(),
     ];
     void services.links.start();
     appearance.setSpaceColor(session.color);

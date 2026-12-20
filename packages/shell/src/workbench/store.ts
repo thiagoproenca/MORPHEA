@@ -11,6 +11,10 @@ export interface UiState {
   rightView: string;
   /** Janela "Disposição da janela" aberta (ADR-036). */
   layoutDialog: boolean;
+  /** Muda a cada pedido de foco no campo da Busca (Ctrl+Shift+F). */
+  searchFocus: number;
+  /** O que está escrito na Busca; continua ao trocar de vista. */
+  searchQuery: string;
   /** Documento da aba ativa, para o painel direito. */
   activeDoc: string | null;
   /** Painel de Metadados recolhido (vale para todas as abas). */
@@ -60,6 +64,8 @@ export function initialUiState(): UiState {
     leftView: "workbench.explorer",
     rightView: "",
     layoutDialog: false,
+    searchFocus: 0,
+    searchQuery: "",
     activeDoc: null,
     metadataCollapsed: false,
     palette: null,
