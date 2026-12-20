@@ -1,8 +1,8 @@
 export { createUlidGenerator, isUlid, ulid, ulidTime, type UlidOptions } from "./ids";
 export { isValidOrderKey, keyBetween } from "./order";
 export { EventBus, type Unsubscribe } from "./events";
-export type { ContainerKind, NodeId, NodeKind, ParentId, TreeNode } from "./tree/types";
-export { isContainer } from "./tree/types";
+export type { ContainerKind, DocumentDisplay, DocumentFont, NodeId, NodeKind, ParentId, TreeNode } from "./tree/types";
+export { DOCUMENT_FONTS, isContainer } from "./tree/types";
 export { formatIcon, isValidIcon, parseIcon, type ItemIcon } from "./tree/icon";
 export { MemoryTreeStore, type TreeStore } from "./tree/store";
 export { resolveTree, type Repair, type RepairReason, type ResolvedTree } from "./tree/resolve";
@@ -14,13 +14,19 @@ export {
   isPropertyValue,
   MAX_PROPERTY_NAME_LENGTH,
   PROPERTY_TYPES,
+  PROPERTY_VISIBILITIES,
+  SYSTEM_PROPERTIES,
+  defaultVisibility,
+  isSystemProperty,
   readAs,
   sameValue,
   typeOfValue,
   type LinkValue,
   type PropertyType,
   type PropertyValue,
+  type PropertyVisibility,
   type ReadValue,
+  type SystemPropertyKey,
 } from "./properties/types";
 export {
   MAX_NAME_LENGTH,

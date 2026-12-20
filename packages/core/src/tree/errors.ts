@@ -9,7 +9,9 @@ export type TreeErrorCode =
   | "trashed"
   | "not-trashed"
   | "invalid-property"
-  | "invalid-icon";
+  | "invalid-icon"
+  | "not-a-document"
+  | "invalid-display";
 
 export class TreeError extends Error {
   constructor(

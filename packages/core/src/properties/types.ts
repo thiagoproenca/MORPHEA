@@ -111,3 +111,26 @@ export function emptyValue(type: PropertyType): PropertyValue {
 export function sameValue(a: PropertyValue | undefined, b: PropertyValue | undefined): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+/**
+ * Onde uma propriedade aparece no documento (ADR-038), para o Space inteiro:
+ * sempre visível sob o título, no painel recolhível, ou só em "mostrar ocultas".
+ */
+export type PropertyVisibility = "pinned" | "panel" | "hidden";
+export const PROPERTY_VISIBILITIES: readonly PropertyVisibility[] = ["pinned", "panel", "hidden"];
+
+/** Propriedades do sistema: automáticas, só para leitura, de todo documento. */
+export const SYSTEM_PROPERTIES = [
+  { key: "$created", label: "Criado em" },
+  { key: "$edited", label: "Editado em" },
+] as const;
+export type SystemPropertyKey = (typeof SYSTEM_PROPERTIES)[number]["key"];
+
+export function isSystemProperty(name: string): name is SystemPropertyKey {
+  return SYSTEM_PROPERTIES.some((p) => p.key === name);
+}
+
+/** Sem escolha gravada: as do sistema ficam ocultas, as outras no painel. */
+export function defaultVisibility(name: string): PropertyVisibility {
+  return isSystemProperty(name) ? "hidden" : "panel";
+}

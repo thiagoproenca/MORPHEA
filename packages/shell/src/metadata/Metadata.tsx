@@ -1,11 +1,13 @@
 import {
   PROPERTY_TYPES,
   readAs,
+  SYSTEM_PROPERTIES,
   TreeError,
   type LinkValue,
   type NodeId,
   type PropertyType,
   type PropertyValue,
+  type PropertyVisibility,
   type ResolvedTree,
 } from "@morphea/core";
 import { ChevronRight, Plus, X } from "lucide-react";
@@ -45,6 +47,7 @@ export function Metadata({ docId, readOnly }: { docId: NodeId; readOnly: boolean
   const ownerId = metadataOwner(tree, docId);
   const owner = tree.nodes.get(ownerId);
   const [adding, setAdding] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   if (!owner) return null;
   const properties = Object.entries(owner.properties ?? {});
@@ -77,6 +80,8 @@ export function Metadata({ docId, readOnly }: { docId: NodeId; readOnly: boolean
           }),
         ),
         { separator: true },
+        ...visibilityItems(name),
+        { separator: true },
         {
           label: "Tirar deste item",
           icon: "trash",
@@ -86,72 +91,188 @@ export function Metadata({ docId, readOnly }: { docId: NodeId; readOnly: boolean
     });
   };
 
-  if (properties.length === 0 && !adding) {
-    if (readOnly) return null;
-    return (
-      <div className="mo-metadata flex shrink-0 justify-center px-6 pt-3">
-        <div className="w-full max-w-[46rem]">
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="flex items-center gap-1.5 rounded-control px-1.5 py-0.5 text-small text-faint hover:bg-hover hover:text-muted"
-          >
-            <Plus size={14} />
-            {forStructure ? `Adicionar propriedade ${owner.kind === "project" ? "ao projeto" : "à pasta"}` : "Adicionar propriedade"}
-          </button>
-        </div>
+  const visibilityItems = (name: string): MenuItem[] => {
+    const current = session.tree.propertyVisibility(name);
+    return VISIBILITY_OPTIONS.map(
+      (v): MenuItem => ({
+        label: v.label,
+        icon: v.icon,
+        checked: current === v.value,
+        run: () => run(() => session.tree.setPropertyVisibility(name, v.value)),
+      }),
+    );
+  };
+  const systemMenu = (event: MouseEvent, key: string) =>
+    setMenu({ x: event.clientX, y: event.clientY, items: visibilityItems(key) });
+
+  // Propriedades do item e as do sistema (do documento aberto), cada uma onde
+  // a visibilidade do Space manda (ADR-038).
+  const doc = tree.nodes.get(docId);
+  const rows: Row[] = [
+    ...properties.map(([name, value]): Row => ({ kind: "user", name, value })),
+    ...(doc
+      ? SYSTEM_PROPERTIES.map(
+          (p): Row => ({
+            kind: "system",
+            name: p.key,
+            label: p.label,
+            time: p.key === "$created" ? doc.createdAt : (doc.editedAt ?? doc.createdAt),
+          }),
+        )
+      : []),
+  ];
+  const where = (row: Row) => session.tree.propertyVisibility(row.name);
+  const pinned = rows.filter((r) => where(r) === "pinned");
+  const panel = rows.filter((r) => where(r) === "panel");
+  const hidden = rows.filter((r) => where(r) === "hidden");
+  const userInPanel = properties.length - pinned.filter((r) => r.kind === "user").length;
+
+  const renderRow = (row: Row) =>
+    row.kind === "system" ? (
+      <SystemRow key={row.name} label={row.label} time={row.time} readOnly={readOnly} onMenu={(e) => systemMenu(e, row.name)} />
+    ) : (
+      <PropertyRow
+        key={row.name}
+        services={services}
+        ownerId={ownerId}
+        name={row.name}
+        type={types.get(row.name) ?? "text"}
+        value={row.value}
+        readOnly={readOnly}
+        onTypeMenu={(e) => typeMenu(e, row.name)}
+        run={run}
+      />
+    );
+
+  const addProperty = !readOnly && (
+    <AddProperty
+      services={services}
+      existing={properties.map(([n]) => n)}
+      open={adding}
+      onOpen={setAdding}
+      onAdd={(name) =>
+        run(() => {
+          const type = session.tree.propertyType(name) ?? "text";
+          session.tree.setProperty(ownerId, name, emptyFor(type), type);
+        })
+      }
+    />
+  );
+
+  // As fixadas ficam à vista sob o título, mesmo com o painel recolhido.
+  const pinnedSection = pinned.length > 0 && (
+    <div className="mo-metadata-pinned flex shrink-0 justify-center px-6 pt-2">
+      <div
+        className="grid w-full grid-cols-[minmax(8rem,12rem)_1fr] items-start gap-x-3 gap-y-0.5"
+        style={{ maxWidth: "var(--mo-doc-width)" }}
+        aria-label="Propriedades sempre visíveis"
+        role="group"
+      >
+        {pinned.map(renderRow)}
       </div>
+    </div>
+  );
+
+  // Sem nada no painel: só o botão de adicionar (as do sistema ocultas não contam).
+  if (userInPanel === 0 && !adding) {
+    return (
+      <>
+        {pinnedSection}
+        {!readOnly && (
+          <div className="mo-metadata flex shrink-0 justify-center px-6 pt-3">
+            <div className="w-full" style={{ maxWidth: "var(--mo-doc-width)" }}>
+              <button
+                type="button"
+                onClick={() => setAdding(true)}
+                className="flex items-center gap-1.5 rounded-control px-1.5 py-0.5 text-small text-faint hover:bg-hover hover:text-muted"
+              >
+                <Plus size={14} />
+                {forStructure ? `Adicionar propriedade ${owner.kind === "project" ? "ao projeto" : "à pasta"}` : "Adicionar propriedade"}
+              </button>
+            </div>
+          </div>
+        )}
+        {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      </>
     );
   }
 
   return (
-    <section aria-label={title} className="mo-metadata flex shrink-0 justify-center border-b border-line px-6 pb-2 pt-3">
-      <div className="w-full max-w-[46rem]">
+    <>
+      {pinnedSection}
+      <section aria-label={title} className="mo-metadata flex shrink-0 justify-center border-b border-line px-6 pb-2 pt-3">
+        <div className="w-full" style={{ maxWidth: "var(--mo-doc-width)" }}>
+          <button
+            type="button"
+            aria-expanded={!collapsed}
+            onClick={() => ui.update((s) => ({ metadataCollapsed: !s.metadataCollapsed }))}
+            className="-ml-1.5 flex items-center gap-1 rounded-control px-1.5 py-0.5 text-small font-semibold uppercase tracking-wide text-muted hover:bg-hover"
+          >
+            <ChevronRight size={14} className={`transition-transform ${collapsed ? "" : "rotate-90"}`} />
+            {title}
+            {forStructure && <span className="font-normal normal-case tracking-normal text-faint">· {owner.name}</span>}
+            {collapsed && <span className="font-normal normal-case tracking-normal text-faint">· {panel.length}</span>}
+          </button>
+          {!collapsed && (
+            <div className="mt-1 grid grid-cols-[minmax(8rem,12rem)_1fr] items-start gap-x-3 gap-y-0.5">
+              {panel.map(renderRow)}
+              {hidden.length > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={showHidden}
+                  onClick={() => setShowHidden((v) => !v)}
+                  className="col-span-2 -ml-1.5 flex w-fit items-center gap-1.5 rounded-control px-1.5 py-0.5 text-small text-faint hover:bg-hover hover:text-muted"
+                >
+                  <ChevronRight size={14} className={`transition-transform ${showHidden ? "rotate-90" : ""}`} />
+                  {showHidden ? "Esconder ocultas" : `Mostrar ${hidden.length} ${hidden.length === 1 ? "oculta" : "ocultas"}`}
+                </button>
+              )}
+              {showHidden && hidden.map(renderRow)}
+              {addProperty}
+            </div>
+          )}
+        </div>
+        {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      </section>
+    </>
+  );
+}
+
+type Row =
+  | { kind: "user"; name: string; value: PropertyValue }
+  | { kind: "system"; name: string; label: string; time: number };
+
+const VISIBILITY_OPTIONS: readonly { value: PropertyVisibility; label: string; icon: string }[] = [
+  { value: "pinned", label: "Sempre visível", icon: "pin" },
+  { value: "panel", label: "No painel", icon: "panel-top" },
+  { value: "hidden", label: "Oculta", icon: "eye-off" },
+];
+
+const DATE_TIME = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "short" });
+
+/** Linha de "Criado em" ou "Editado em": automática, só para leitura. */
+function SystemRow(props: { label: string; time: number; readOnly: boolean; onMenu(event: MouseEvent): void }): ReactElement {
+  return (
+    <>
+      <div className="flex min-h-7 items-center gap-1 text-muted">
         <button
           type="button"
-          aria-expanded={!collapsed}
-          onClick={() => ui.update((s) => ({ metadataCollapsed: !s.metadataCollapsed }))}
-          className="-ml-1.5 flex items-center gap-1 rounded-control px-1.5 py-0.5 text-small font-semibold uppercase tracking-wide text-muted hover:bg-hover"
+          disabled={props.readOnly}
+          onClick={props.onMenu}
+          title="Automática — clique para escolher onde aparece (vale para o Space inteiro)"
+          aria-label={`Visibilidade de “${props.label}”`}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-faint hover:bg-hover hover:text-fg disabled:pointer-events-none"
         >
-          <ChevronRight size={14} className={`transition-transform ${collapsed ? "" : "rotate-90"}`} />
-          {title}
-          {forStructure && <span className="font-normal normal-case tracking-normal text-faint">· {owner.name}</span>}
-          {collapsed && <span className="font-normal normal-case tracking-normal text-faint">· {properties.length}</span>}
+          <Icon name="clock" size={14} />
         </button>
-        {!collapsed && (
-          <div className="mt-1 grid grid-cols-[minmax(8rem,12rem)_1fr] items-start gap-x-3 gap-y-0.5">
-            {properties.map(([name, value]) => (
-              <PropertyRow
-                key={name}
-                services={services}
-                ownerId={ownerId}
-                name={name}
-                type={types.get(name) ?? "text"}
-                value={value}
-                readOnly={readOnly}
-                onTypeMenu={(e) => typeMenu(e, name)}
-                run={run}
-              />
-            ))}
-            {!readOnly && (
-              <AddProperty
-                services={services}
-                existing={properties.map(([n]) => n)}
-                open={adding}
-                onOpen={setAdding}
-                onAdd={(name) =>
-                  run(() => {
-                    const type = session.tree.propertyType(name) ?? "text";
-                    session.tree.setProperty(ownerId, name, emptyFor(type), type);
-                  })
-                }
-              />
-            )}
-          </div>
-        )}
+        <span className="min-w-0 flex-1 truncate">{props.label}</span>
       </div>
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
-    </section>
+      <div className="flex min-h-7 items-center px-1.5 text-fg">
+        <time dateTime={new Date(props.time).toISOString()} aria-label={props.label}>
+          {DATE_TIME.format(props.time)}
+        </time>
+      </div>
+    </>
   );
 }
 

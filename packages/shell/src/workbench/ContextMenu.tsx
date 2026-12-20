@@ -10,6 +10,8 @@ export type MenuItem =
       shortcut?: string;
       danger?: boolean;
       disabled?: boolean;
+      /** Opção que liga e desliga (ou uma de várias): mostra ✓ quando ligada. */
+      checked?: boolean;
       run(): void;
     };
 
@@ -78,7 +80,8 @@ export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; on
           <button
             key={i}
             type="button"
-            role="menuitem"
+            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked={item.checked}
             disabled={item.disabled}
             onMouseEnter={() => setFocus(i)}
             onClick={() => run(i)}
@@ -91,6 +94,9 @@ export function ContextMenu(props: { x: number; y: number; items: MenuItem[]; on
             <span className="flex w-4 justify-center">{item.icon && <Icon name={item.icon} size={15} />}</span>
             <span className="flex-1">{item.label}</span>
             {item.shortcut && <span className="text-small text-faint">{item.shortcut}</span>}
+            {item.checked !== undefined && (
+              <span className="flex w-4 justify-center text-accent">{item.checked && <Icon name="check" size={15} />}</span>
+            )}
           </button>
         ),
       )}

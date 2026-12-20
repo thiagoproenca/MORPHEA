@@ -52,6 +52,24 @@ export interface TreeNode {
    * Ausente = nunca editado depois de criado.
    */
   editedAt?: number;
+  /** Visual do documento (ADR-038), escolhido no menu Opções. Só documentos. */
+  fullWidth?: true;
+  smallText?: true;
+  font?: DocumentFont;
+  /** Edição bloqueada: o documento abre só para leitura até desbloquear. */
+  locked?: true;
+}
+
+/** Fonte do documento além da padrão, como no Notion. */
+export type DocumentFont = "serif" | "mono";
+export const DOCUMENT_FONTS: readonly DocumentFont[] = ["serif", "mono"];
+
+/** O que o menu Opções muda num documento; `false`/`null` volta ao padrão. */
+export interface DocumentDisplay {
+  fullWidth?: boolean;
+  smallText?: boolean;
+  font?: DocumentFont | null;
+  locked?: boolean;
 }
 
 export function isContainer(node: TreeNode): boolean {

@@ -105,6 +105,9 @@ export interface ExportContext {
  * flexbox em coluna, dentro da rolagem do documento, abaixo do título e das
  * propriedades (ADR-038): o editor deve crescer com o conteúdo (por exemplo,
  * `flex: 1`) e não rolar por dentro.
+ *
+ * O visual escolhido no menu Opções chega em variáveis CSS herdadas:
+ * `--mo-doc-width` (46rem ou 100%), `--mo-doc-font` e `--mo-doc-font-size`.
  */
 export interface EditorContext {
   /** Conteúdo do documento; salvo sozinho pelo núcleo a cada mudança. */

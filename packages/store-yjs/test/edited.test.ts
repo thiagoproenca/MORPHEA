@@ -68,3 +68,23 @@ describe("Editado em (ADR-038)", () => {
     await reopened.close();
   });
 });
+
+describe("opções e visibilidade gravadas (ADR-038)", () => {
+  it("voltam ao reabrir o Space", async () => {
+    const store = new MemorySpaceStore();
+    const space = await openSpace(store, { create: true });
+    const project = space.tree.createStructure({ kind: "project", name: "BD" });
+    const doc = space.tree.createDocument({ name: "Aula", docType: "page", parentId: project.id });
+    space.tree.setDisplay(doc.id, { fullWidth: true, font: "mono", locked: true });
+    space.tree.setPropertyVisibility("$created", "pinned");
+    space.tree.setPropertyVisibility("status", "hidden");
+    await space.close();
+
+    const reopened = await openSpace(store);
+    expect(reopened.tree.get(doc.id)).toMatchObject({ fullWidth: true, font: "mono", locked: true });
+    expect(reopened.tree.propertyVisibility("$created")).toBe("pinned");
+    expect(reopened.tree.propertyVisibility("status")).toBe("hidden");
+    expect(reopened.tree.get(project.id)).not.toHaveProperty("icon");
+    await reopened.close();
+  });
+});

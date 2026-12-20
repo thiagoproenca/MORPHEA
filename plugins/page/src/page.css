@@ -30,7 +30,7 @@
   --bn-error-color: var(--mo-danger);
   --bn-warning-color: var(--mo-warning);
   --bn-success-color: var(--mo-success);
-  --bn-font-family-default: var(--mo-font-text);
+  --bn-font-family-default: var(--mo-doc-font, var(--mo-font-text));
   --bn-radius-small: var(--mo-radius-control);
   --bn-radius-medium: var(--mo-radius-control);
   --bn-radius-large: var(--mo-radius-floating);
@@ -68,8 +68,8 @@
 /* Linha confortável de ler, centralizada, como o editor de Nota. */
 .mo-page .bn-editor {
   /* O título fica acima, no cabeçalho do documento. */
-  padding: var(--mo-space-3) max(var(--mo-space-6), calc((100% - 46rem) / 2)) var(--mo-space-8);
-  font-size: var(--mo-font-size-text);
+  padding: var(--mo-space-3) max(var(--mo-space-6), calc((100% - var(--mo-doc-width, 46rem)) / 2)) var(--mo-space-8);
+  font-size: var(--mo-doc-font-size, var(--mo-font-size-text));
   line-height: var(--mo-line-height-text);
   caret-color: var(--mo-accent);
 }
