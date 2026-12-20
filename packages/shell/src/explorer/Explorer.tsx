@@ -1,5 +1,5 @@
 import { TreeError, type ContainerKind, type NodeId, type ParentId, type ResolvedTree, type TreeNode } from "@morphea/core";
-import { ChevronRight, ChevronsRight, ChevronsUpDown, FilePlus, FolderPlus, ListCollapse, PackagePlus, Plus } from "lucide-react";
+import { ChevronRight, ChevronsRight, ChevronsUpDown, FilePenLine, FilePlus, FolderPlus, ListCollapse, PackagePlus, Plus } from "lucide-react";
 import {
   useEffect,
   useMemo,
@@ -11,7 +11,7 @@ import {
   type ReactElement,
 } from "react";
 import { ContextMenu, type MenuItem } from "../workbench/ContextMenu";
-import { createLabel, defaultDocumentType } from "../workbench/doc-types";
+import { createLabel, defaultDocumentType, NOTE_DOCUMENT_TYPE } from "../workbench/doc-types";
 import { Icon, useServices, useTree, useUi, type WorkbenchServices } from "../workbench/services";
 
 interface Row {
@@ -245,6 +245,11 @@ export function Explorer(): ReactElement {
         <ToolbarButton label="Nova página" onClick={() => create("document")}>
           <FilePlus size={16} strokeWidth={1.75} />
         </ToolbarButton>
+        {services.host.documentTypes.get(NOTE_DOCUMENT_TYPE) && (
+          <ToolbarButton label="Nova nota" onClick={() => create("document", undefined, NOTE_DOCUMENT_TYPE)}>
+            <FilePenLine size={16} strokeWidth={1.75} />
+          </ToolbarButton>
+        )}
         <ToolbarButton label="Nova pasta" onClick={() => create("folder")}>
           <FolderPlus size={16} strokeWidth={1.75} />
         </ToolbarButton>

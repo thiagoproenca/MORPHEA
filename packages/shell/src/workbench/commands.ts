@@ -1,5 +1,5 @@
 import type { Unsubscribe } from "@morphea/core";
-import { defaultDocumentType } from "./doc-types";
+import { defaultDocumentType, NOTE_DOCUMENT_TYPE } from "./doc-types";
 import type { CommandDefinition } from "@morphea/plugin-api";
 import type { DocumentPanelParams } from "../editors/EditorArea";
 import type { WorkbenchServices } from "./services";
@@ -92,6 +92,17 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
         const type = defaultDocumentType(host);
         if (!type) return;
         const node = session.tree.createDocument({ name: "Sem título", docType: type.id });
+        services.openDocument(node.id);
+      },
+    },
+    {
+      id: "explorer.newNote",
+      title: "Nova nota",
+      category: "Explorador",
+      icon: "file-pen-line",
+      isEnabled: () => host.documentTypes.get(NOTE_DOCUMENT_TYPE) !== undefined,
+      run: () => {
+        const node = session.tree.createDocument({ name: "Sem título", docType: NOTE_DOCUMENT_TYPE });
         services.openDocument(node.id);
       },
     },

@@ -21,14 +21,9 @@ export async function newDocument(page: Page, name: string): Promise<void> {
   await rename(page, name);
 }
 
-/** Cria uma Nota (texto puro) pelo menu de contexto do Explorador. */
+/** Cria uma Nota (texto puro) pelo botão do Explorador e dá nome a ela. */
 export async function newNote(page: Page, name: string): Promise<void> {
-  const tree = page.getByRole("tree", { name: /Projetos, pastas e documentos/ });
-  const box = await tree.boundingBox();
-  if (!box) throw new Error("Explorador não está visível");
-  // Clique no espaço vazio, abaixo das linhas: cria na raiz do Space.
-  await tree.click({ button: "right", position: { x: box.width / 2, y: box.height - 8 } });
-  await page.getByRole("menuitem", { name: "Nova nota" }).click();
+  await page.getByRole("button", { name: "Nova nota" }).first().click();
   await rename(page, name);
 }
 
