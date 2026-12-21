@@ -73,6 +73,8 @@ export function Workbench(props: WorkbenchProps): ReactElement {
     // Criada antes de começar a ler: recebe o conteúdo de cada documento lido.
     const search = new SearchIndex(session.tree, links);
     const assets = new AssetUrls(session.assets, (name, data, mime) => (props.saveFile ?? downloadFile)(name, data, mime));
+    links.onHeadingRenamed = ({ to, links: count }) =>
+      ui.toast(`${count} ${count === 1 ? "link atualizado" : "links atualizados"} para o título “${to}”`);
     links.onRenamed = ({ to, links: count, documents }) =>
       ui.toast(
         `${count} ${count === 1 ? "link atualizado" : "links atualizados"} para “${to}” em ${documents} ${documents === 1 ? "documento" : "documentos"}`,

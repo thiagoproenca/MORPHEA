@@ -37,6 +37,7 @@ export type {
   IndexedContent,
   LinkRef,
   LinkRename,
+  HeadingRename,
   PropertyDefinition,
   ResolvedLink,
   SettingDefinition,

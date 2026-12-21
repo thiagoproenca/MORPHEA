@@ -1,7 +1,7 @@
 import { Y } from "@morphea/plugin-api";
 import { describe, expect, it } from "vitest";
 import { renameTextLinks } from "../src/index";
-import { findLinks, linkAt, openLinkQuery, renameEdits } from "../src/links";
+import { findLinks, headingRenameEdits, linkAt, openLinkQuery, renameEdits } from "../src/links";
 
 describe("wikilinks no texto puro", () => {
   it("acha [[Nome]] e [[Nome|texto]], sem quebra de linha nem vazio", () => {
@@ -79,5 +79,15 @@ describe("seção da Nota (ADR-041)", () => {
     expect(textSection(text, "Externas", fold)).toBe("## Externas\nb");
     expect(textSection(text, undefined, fold)).toBe(text);
     expect(textSection(text, "nada", fold)).toBeNull();
+  });
+});
+
+describe("título renomeado (ADR-045)", () => {
+  it("troca o título nos links que apontam para o documento, mantendo o texto depois do |", () => {
+    const text = "Ver [[Aula#Introdução|intro]], [[Outra#Introdução]] e [[aula#introducao]].";
+    const edits = headingRenameEdits(text, { from: "Introdução", to: "Visão geral", matches: (l) => l.name.toLowerCase() === "aula" });
+    let out = text;
+    for (const e of edits) out = out.slice(0, e.start) + e.insert + out.slice(e.end);
+    expect(out).toBe("Ver [[Aula#Visão geral|intro]], [[Outra#Introdução]] e [[aula#Visão geral]].");
   });
 });

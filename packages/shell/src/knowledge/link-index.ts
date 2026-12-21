@@ -7,6 +7,19 @@ import { normalizeName, resolveLink } from "./links";
 /** Quanto esperar depois da última edição para reler os links de um documento. */
 export const REINDEX_DELAY = 400;
 
+/**
+ * Quanto esperar o título parar de mudar antes de atualizar os links para ele
+ * (ADR-045): digitar um título novo letra a letra atualiza os links uma vez só.
+ */
+export const HEADING_RENAME_DELAY = 1000;
+
+/** Um título renomeado e quantos links mudaram (ADR-045). */
+export interface HeadingRenameReport {
+  readonly from: string;
+  readonly to: string;
+  readonly links: number;
+}
+
 /** Resultado de uma renomeação: quantos links mudaram, em quantos documentos. */
 export interface RenameReport {
   readonly from: string;
@@ -36,6 +49,12 @@ export class LinkIndex {
   private renaming: Promise<void> = Promise.resolve();
   /** Avisado depois de atualizar os links de uma renomeação. */
   onRenamed: ((report: RenameReport) => void) | null = null;
+  /** Avisado depois de atualizar os links de um título renomeado (ADR-045). */
+  onHeadingRenamed: ((report: HeadingRenameReport) => void) | null = null;
+  /** Último texto (não vazio) de cada título, pela identidade dele, por documento. */
+  private readonly headingTexts = new Map<NodeId, Map<string, string>>();
+  /** Títulos que mudaram e esperam parar de mudar, com o texto de antes da mudança. */
+  private readonly pendingHeadings = new Map<string, { doc: NodeId; id: string; from: string; timer: ReturnType<typeof setTimeout> }>();
   private readonly listeners = new Set<() => void>();
   private readonly contentListeners = new Set<(id: NodeId, content: IndexedContent | null) => void>();
   private started = false;
@@ -77,6 +96,8 @@ export class LinkIndex {
 
   dispose(): void {
     this.disposed = true;
+    for (const pending of this.pendingHeadings.values()) clearTimeout(pending.timer);
+    this.pendingHeadings.clear();
     void this.cache?.dispose();
     this.stopTree?.();
     this.stopTree = null;
@@ -173,7 +194,10 @@ export class LinkIndex {
     const node = this.session.tree.get(id);
     if (!node) return;
     const typeId = node.docType ?? "";
-    const content = this.apply(id, this.read(typeId, doc));
+    const read = this.read(typeId, doc);
+    // Só a edição de um documento aberto renomeia títulos; o que vem do disco já veio com os links certos.
+    this.noticeHeadingRenames(id, read);
+    const content = this.apply(id, read);
     const cache = this.cache;
     if (!cache) return;
     // O arquivo gravado é este mesmo estado (o salvamento grava `encodeStateAsUpdate`):
@@ -199,6 +223,7 @@ export class LinkIndex {
   private apply(id: NodeId, content: IndexedContent): IndexedContent {
     this.emitContent(id, content);
     this.headings.set(id, content.headings ?? []);
+    this.rememberHeadings(id, content);
     const links = content.links ?? [];
     if (sameLinks(this.entries.get(id), links)) {
       if (!this.entries.has(id)) this.entries.set(id, links);
@@ -248,6 +273,87 @@ export class LinkIndex {
     }
   }
 
+  /** Guarda o texto atual de cada título com identidade; um título esvaziado guarda o anterior. */
+  private rememberHeadings(id: NodeId, content: IndexedContent): void {
+    const ids = content.headingIds;
+    if (!ids) return;
+    let texts = this.headingTexts.get(id);
+    if (!texts) this.headingTexts.set(id, (texts = new Map()));
+    (content.headings ?? []).forEach((text, i) => {
+      const key = ids[i];
+      if (key && text.trim() !== "") texts.set(key, text);
+    });
+  }
+
+  /**
+   * Compara os títulos lidos com os de antes, pela identidade (ADR-045): um
+   * título com outro texto agenda a atualização dos links, que espera o texto
+   * parar de mudar e guarda o texto de antes da primeira mudança.
+   */
+  private noticeHeadingRenames(doc: NodeId, content: IndexedContent): void {
+    const ids = content.headingIds;
+    const before = this.headingTexts.get(doc);
+    if (!ids || !before) return;
+    (content.headings ?? []).forEach((text, i) => {
+      const id = ids[i];
+      const old = id ? before.get(id) : undefined;
+      if (!id || old === undefined || text.trim() === "" || foldHeading(old) === foldHeading(text)) return;
+      const key = `${doc}\u0000${id}`;
+      const pending = this.pendingHeadings.get(key);
+      if (pending) clearTimeout(pending.timer);
+      const from = pending?.from ?? old;
+      const timer = setTimeout(() => this.fireHeadingRename(key), HEADING_RENAME_DELAY);
+      this.pendingHeadings.set(key, { doc, id, from, timer });
+    });
+  }
+
+  private fireHeadingRename(key: string): void {
+    const pending = this.pendingHeadings.get(key);
+    this.pendingHeadings.delete(key);
+    if (!pending || this.disposed) return;
+    const { doc, id, from } = pending;
+    const to = this.headingTexts.get(doc)?.get(id);
+    if (!to || foldHeading(to) === foldHeading(from) || !this.session.tree.get(doc)) return;
+    // Outro título do documento ainda tem o texto antigo: os links continuam valendo para ele.
+    if ((this.headings.get(doc) ?? []).some((h) => foldHeading(h) === foldHeading(from))) return;
+    this.renaming = this.renaming.then(() => this.applyHeadingRename(doc, from, to)).catch(() => undefined);
+  }
+
+  /** Links para `from` no documento `target` passam a apontar para `to`, onde estiverem. */
+  private async applyHeadingRename(target: NodeId, from: string, to: string): Promise<void> {
+    if (this.disposed) return;
+    const tree = this.session.tree.resolved();
+    const old = foldHeading(from);
+    // O próprio documento (`[[#Título]]`) e quem tem link para o título antigo dele.
+    const sources = new Set<NodeId>([target]);
+    for (const [source, refs] of this.entries) {
+      if (refs.some((l) => l.heading !== undefined && foldHeading(l.heading) === old && resolveLink(tree, l).id === target)) {
+        sources.add(source);
+      }
+    }
+    let links = 0;
+    for (const source of sources) {
+      const node = this.session.tree.get(source);
+      const type = this.host.documentTypes.get(node?.docType ?? "");
+      if (!node || tree.trashed.has(source) || !type?.renameHeadingLinks) continue;
+      const handle = await this.session.openDocument(source);
+      try {
+        const changed = type.renameHeadingLinks(handle.doc, {
+          from,
+          to,
+          matches: (link) => (!link.target && !link.name ? source === target : resolveLink(tree, link).id === target),
+        });
+        if (changed > 0) {
+          links += changed;
+          this.indexDoc(source, handle.doc);
+        }
+      } finally {
+        await handle.release();
+      }
+    }
+    if (links > 0) this.onHeadingRenamed?.({ from, to, links });
+  }
+
   private emitContent(id: NodeId, content: IndexedContent | null): void {
     for (const l of [...this.contentListeners]) l(id, content);
   }
@@ -265,6 +371,7 @@ export class LinkIndex {
         this.entries.delete(id);
         this.names.delete(id);
         this.cache?.delete(id);
+        this.headingTexts.delete(id);
         this.emitContent(id, null);
         continue;
       }
@@ -355,10 +462,15 @@ export function propertyLinks(tree: {
 
 function sameLinks(a: readonly LinkRef[] | undefined, b: readonly LinkRef[]): boolean {
   if (!a || a.length !== b.length) return false;
-  return a.every((l, i) => l.target === b[i]?.target && l.name === b[i]?.name);
+  return a.every((l, i) => l.target === b[i]?.target && l.name === b[i]?.name && l.heading === b[i]?.heading);
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes.slice().buffer);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Títulos valem sem acento e sem maiúsculas, como em `[[Nome#Título]]`. */
+function foldHeading(text: string): string {
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
 }

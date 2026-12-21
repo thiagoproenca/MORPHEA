@@ -6,7 +6,7 @@
  * - Antes da 1.0, mudar o número do meio é mudança incompatível: 0.1.x não roda na 0.2.
  * - Depois da 1.0, só o primeiro número quebra: 1.2 roda na 1.5, não na 2.0.
  */
-export const PLUGIN_API_VERSION = "0.2.7";
+export const PLUGIN_API_VERSION = "0.2.8";
 
 const SEMVER = /^(\d+)\.(\d+)\.(\d+)$/;
 

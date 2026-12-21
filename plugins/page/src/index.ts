@@ -1,7 +1,7 @@
 import { definePlugin, type EditorContext, type EditorInstance } from "@morphea/plugin-api";
 import { pageToMarkdown } from "./markdown";
 import { mountPageEmbed } from "./preview";
-import { pageText, renameLinks, retargetLinks } from "./content";
+import { pageText, renameHeadingLinks, renameLinks, retargetLinks } from "./content";
 import { FRAGMENT_KEY } from "./keys";
 import { fold } from "./link-menu";
 
@@ -57,7 +57,7 @@ export default definePlugin({
     id: "page",
     name: "Página",
     version: "0.1.0",
-    minApiVersion: "0.2.7",
+    minApiVersion: "0.2.8",
     description: "Documentos em blocos, como no Notion: títulos, listas, tarefas, código, citações e tabelas.",
     author: "MORPHÈA",
   },
@@ -76,11 +76,12 @@ export default definePlugin({
         run: (doc, _node, context) => pageToMarkdown(doc.getXmlFragment(FRAGMENT_KEY), context),
       },
       index: (doc) => {
-        const { lines, headings, links } = pageText(doc.getXmlFragment(FRAGMENT_KEY));
-        return { text: lines.join("\n"), headings, links };
+        const { lines, headings, headingIds, links } = pageText(doc.getXmlFragment(FRAGMENT_KEY));
+        return { text: lines.join("\n"), headings, headingIds, links };
       },
       retargetLinks: (doc, from, to) => retargetLinks(doc.getXmlFragment(FRAGMENT_KEY), from, to),
       renameLinks: (doc, rename) => renameLinks(doc.getXmlFragment(FRAGMENT_KEY), rename),
+      renameHeadingLinks: (doc, rename) => renameHeadingLinks(doc.getXmlFragment(FRAGMENT_KEY), rename),
     });
   },
 });

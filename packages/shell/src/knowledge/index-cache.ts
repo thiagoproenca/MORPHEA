@@ -6,7 +6,7 @@ import type { IndexedContent, LinkRef, PluginHost } from "@morphea/plugin-api";
  * documento embutido passa a extrair o conteúdo de outro jeito sem trocar a
  * versão do plugin: o cache antigo é descartado e tudo é lido de novo.
  */
-export const INDEX_CACHE_FORMAT = 1;
+export const INDEX_CACHE_FORMAT = 2;
 
 /** Espera depois da última mudança para gravar o cache. */
 export const INDEX_CACHE_DELAY = 2000;
@@ -94,6 +94,7 @@ export class IndexCache {
       content: {
         text: content.text,
         ...(content.headings?.length ? { headings: [...content.headings] } : {}),
+        ...(content.headingIds?.length ? { headingIds: [...content.headingIds] } : {}),
         ...(content.links?.length ? { links: content.links.map(copyLink) } : {}),
       },
     };
@@ -168,9 +169,15 @@ function parseEntry(raw: unknown): Entry | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { hash, type, content } = raw as { hash?: unknown; type?: unknown; content?: unknown };
   if (typeof hash !== "string" || typeof type !== "string" || typeof content !== "object" || content === null) return null;
-  const { text, headings, links } = content as { text?: unknown; headings?: unknown; links?: unknown };
+  const { text, headings, headingIds, links } = content as {
+    text?: unknown;
+    headings?: unknown;
+    headingIds?: unknown;
+    links?: unknown;
+  };
   if (typeof text !== "string") return null;
   if (headings !== undefined && !(Array.isArray(headings) && headings.every((h) => typeof h === "string"))) return null;
+  if (headingIds !== undefined && !(Array.isArray(headingIds) && headingIds.every((h) => typeof h === "string"))) return null;
   if (links !== undefined && !(Array.isArray(links) && links.every(isLink))) return null;
   return {
     hash,
@@ -178,6 +185,7 @@ function parseEntry(raw: unknown): Entry | null {
     content: {
       text,
       ...(headings ? { headings: headings as string[] } : {}),
+      ...(headingIds ? { headingIds: headingIds as string[] } : {}),
       ...(links ? { links: (links as LinkRef[]).map(copyLink) } : {}),
     },
   };

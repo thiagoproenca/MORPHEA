@@ -58,6 +58,26 @@ export function renameEdits(text: string, from: string, to: string): { start: nu
 }
 
 /**
+ * Troca o título de `[[Nome#de]]` por `[[Nome#para]]` nos links que `matches`
+ * aceita (ADR-045). Do fim para o começo, como `renameEdits`.
+ */
+export function headingRenameEdits(
+  text: string,
+  rename: { from: string; to: string; matches(link: LinkRef): boolean },
+): { start: number; end: number; insert: string }[] {
+  const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
+  const old = fold(rename.from);
+  return findLinks(text)
+    .filter((l) => l.heading !== undefined && fold(l.heading) === old && rename.matches({ name: l.name, heading: l.heading }))
+    .map((l) => ({
+      start: l.start,
+      end: l.end,
+      insert: `[[${l.name}#${rename.to}${l.alias ? `|${l.alias}` : ""}]]`,
+    }))
+    .reverse();
+}
+
+/**
  * `[[` aberto e ainda não fechado logo antes do cursor: o que foi digitado
  * depois dele, para o menu de sugestões. `undefined` se não há.
  */

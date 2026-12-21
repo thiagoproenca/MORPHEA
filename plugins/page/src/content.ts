@@ -1,4 +1,4 @@
-import type { LinkRef, Y } from "@morphea/plugin-api";
+import { Y, type HeadingRename, type LinkRef } from "@morphea/plugin-api";
 import { WIKILINK_TYPE } from "./keys";
 import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
 
@@ -6,6 +6,8 @@ export interface PageText {
   /** Uma linha por bloco com texto, na ordem do documento. */
   readonly lines: readonly string[];
   readonly headings: readonly string[];
+  /** ID do bloco de cada título, na mesma ordem (ADR-045). */
+  readonly headingIds: readonly string[];
   /** Wikilinks na ordem em que aparecem. */
   readonly links: readonly LinkRef[];
 }
@@ -35,6 +37,7 @@ function plain(text: Y.XmlText): string {
 export function pageText(fragment: Y.XmlFragment): PageText {
   const lines: string[] = [];
   const headings: string[] = [];
+  const headingIds: string[] = [];
   const links: LinkRef[] = [];
   const visit = (node: XmlNode): void => {
     if (!isElement(node)) return;
@@ -64,10 +67,15 @@ export function pageText(fragment: Y.XmlFragment): PageText {
     const trimmed = line.trim();
     if (trimmed === "") return;
     lines.push(trimmed);
-    if (node.nodeName === "heading") headings.push(trimmed);
+    if (node.nodeName === "heading") {
+      headings.push(trimmed);
+      // O bloco (blockContainer) em volta do título guarda o ID, que não muda ao editar o texto.
+      const id = node.parent instanceof Y.XmlElement ? node.parent.getAttribute("id") : undefined;
+      headingIds.push(typeof id === "string" ? id : "");
+    }
   };
   for (const node of fragment.toArray() as XmlNode[]) visit(node);
-  return { lines, headings, links };
+  return { lines, headings, headingIds, links };
 }
 
 function readLink(element: Y.XmlElement): LinkRef {
@@ -106,6 +114,26 @@ export function renameLinks(fragment: Y.XmlFragment, rename: { id: string; from:
       el.setAttribute("target", rename.id);
       el.setAttribute("name", rename.to);
     }
+  };
+  if (fragment.doc) fragment.doc.transact(apply);
+  else apply();
+  return matches.length;
+}
+
+/**
+ * Um título renomeado (ADR-045): links com o título antigo que apontam para o
+ * documento dele passam a ter o novo. Numa transação; retorna quantos.
+ */
+export function renameHeadingLinks(fragment: Y.XmlFragment, rename: HeadingRename): number {
+  const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
+  const old = fold(rename.from);
+  const matches = [...wikilinks(fragment)].filter((el) => {
+    const link = readLink(el);
+    return link.heading !== undefined && fold(link.heading) === old && rename.matches(link);
+  });
+  if (matches.length === 0) return 0;
+  const apply = () => {
+    for (const el of matches) el.setAttribute("heading", rename.to);
   };
   if (fragment.doc) fragment.doc.transact(apply);
   else apply();

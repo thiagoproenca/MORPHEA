@@ -3,7 +3,7 @@ import { BlockNoteEditor } from "@blocknote/core";
 import { blocksToYXmlFragment } from "@blocknote/core/yjs";
 import { Y, type DocumentSummary } from "@morphea/plugin-api";
 import { describe, expect, it } from "vitest";
-import { pageText, renameLinks, retargetLinks } from "../src/content";
+import { pageText, renameHeadingLinks, renameLinks, retargetLinks } from "../src/content";
 import { fold, linkChoices } from "../src/link-menu";
 import { FRAGMENT_KEY, pageSchema } from "../src/schema";
 
@@ -47,6 +47,52 @@ describe("renomear", () => {
     expect(pageText(doc.getXmlFragment(FRAGMENT_KEY)).links[1]).toEqual({ target: "p3", name: "P3" });
     // Links com ID não mudam com renomeação: já mostram o nome atual.
     expect(renameLinks(doc.getXmlFragment(FRAGMENT_KEY), { id: "p1", from: "Prova 1", to: "P1" })).toBe(0);
+  });
+});
+
+describe("renomear título (ADR-045)", () => {
+  it("cada título vem com o ID do bloco, que não muda ao editar o texto", () => {
+    const editor = BlockNoteEditor.create({ schema: pageSchema });
+    const doc = new Y.Doc();
+    blocksToYXmlFragment(
+      editor,
+      [
+        { id: "h1", type: "heading", props: { level: 1 }, content: "Introdução" },
+        { id: "p1", type: "paragraph", content: "texto" },
+        { id: "h2", type: "heading", props: { level: 2 }, content: "Métodos" },
+      ] as never,
+      doc.getXmlFragment(FRAGMENT_KEY),
+    );
+    const read = pageText(doc.getXmlFragment(FRAGMENT_KEY));
+    expect(read.headings).toEqual(["Introdução", "Métodos"]);
+    expect(read.headingIds).toEqual(["h1", "h2"]);
+  });
+
+  it("muda o título só nos links que batem (sem acento) e que apontam para o documento certo", () => {
+    const editor = BlockNoteEditor.create({ schema: pageSchema });
+    const doc = new Y.Doc();
+    blocksToYXmlFragment(
+      editor,
+      [
+        { type: "paragraph", content: [{ type: "wikilink", props: { target: "a", name: "Aula", heading: "Introdução" } }] },
+        { type: "paragraph", content: [{ type: "wikilink", props: { target: "b", name: "Outra", heading: "Introdução" } }] },
+        { type: "paragraph", content: [{ type: "wikilink", props: { target: "", name: "", heading: "introducao" } }] },
+        { type: "embed", props: { target: "a", name: "Aula", heading: "Introdução" } },
+      ] as never,
+      doc.getXmlFragment(FRAGMENT_KEY),
+    );
+    const fragment = doc.getXmlFragment(FRAGMENT_KEY);
+    const changed = renameHeadingLinks(fragment, {
+      from: "Introdução",
+      to: "Visão geral",
+      matches: (l) => l.target === "a" || (!l.target && !l.name),
+    });
+    expect(changed).toBe(3);
+    const headings: string[] = [];
+    for (const el of fragment.createTreeWalker(() => true)) {
+      if (el instanceof Y.XmlElement && typeof el.getAttribute("heading") === "string") headings.push(el.getAttribute("heading") as string);
+    }
+    expect(headings).toEqual(["Visão geral", "Introdução", "Visão geral", "Visão geral"]);
   });
 });
 

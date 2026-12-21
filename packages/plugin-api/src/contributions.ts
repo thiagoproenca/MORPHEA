@@ -82,6 +82,12 @@ export interface IndexedContent {
   /** Texto para a busca. */
   readonly text: string;
   readonly headings?: readonly string[];
+  /**
+   * Identidade de cada título de `headings`, na mesma ordem, que continua a
+   * mesma quando o texto do título muda (o ID do bloco, na Página). Com ela,
+   * renomear um título atualiza os links `[[Nome#Título]]` (ADR-045). API 0.2.8.
+   */
+  readonly headingIds?: readonly string[];
   /** Wikilinks deste documento, na ordem em que aparecem (repetidos contam). API 0.2. */
   readonly links?: readonly LinkRef[];
 }
@@ -186,6 +192,12 @@ export interface DocumentTypeDefinition {
    */
   renameLinks?(doc: Y.Doc, rename: LinkRename): number;
   /**
+   * Um título foi renomeado (ADR-045): links deste documento com o título
+   * antigo, e que `matches` aceita (apontam para o documento do título),
+   * passam a ter o título novo. Retorna quantos mudaram. API 0.2.8.
+   */
+  renameHeadingLinks?(doc: Y.Doc, rename: HeadingRename): number;
+  /**
    * Este tipo guarda arquivos colocados no Space (ADR-040), como o "Arquivo"
    * que mostra PDF e imagem. Quando a pessoa importa um arquivo, o app usa o
    * tipo que o aceitar, cria o documento e chama `write`. API 0.2.4.
@@ -234,6 +246,14 @@ export interface LinkRename {
   readonly id: string;
   readonly from: string;
   readonly to: string;
+}
+
+/** Um título renomeado, para `renameHeadingLinks`. */
+export interface HeadingRename {
+  readonly from: string;
+  readonly to: string;
+  /** true se o link aponta para o documento onde o título está. `[[#Título]]` vem com `name` vazio. */
+  matches(link: LinkRef): boolean;
 }
 
 /** Um documento do Space, como os plugins o veem. */

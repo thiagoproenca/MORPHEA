@@ -1,7 +1,7 @@
 import { definePlugin, type EditorContext, type EditorInstance, type EmbedContext, type Y } from "@morphea/plugin-api";
 import { applyTextChange, BINDING_ORIGIN, transformIndex } from "./binding";
 import { attachLinkUi, caretPoint } from "./link-ui";
-import { findLinks, renameEdits, textHeadings, textSection } from "./links";
+import { findLinks, headingRenameEdits, renameEdits, textHeadings, textSection } from "./links";
 
 /** Nome do `Y.Text` com o conteúdo, dentro do `Y.Doc` do documento. */
 export const TEXT_KEY = "text";
@@ -150,7 +150,10 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 
 /** `[[de]]` vira `[[para]]` no texto, numa só transação. Retorna quantos mudaram. */
 export function renameTextLinks(text: Y.Text, from: string, to: string): number {
-  const edits = renameEdits(text.toString(), from, to);
+  return applyEdits(text, renameEdits(text.toString(), from, to));
+}
+
+function applyEdits(text: Y.Text, edits: readonly { start: number; end: number; insert: string }[]): number {
   if (edits.length === 0) return 0;
   const apply = () => {
     for (const e of edits) {
@@ -168,7 +171,7 @@ export default definePlugin({
     id: "text",
     name: "Nota",
     version: "0.1.0",
-    minApiVersion: "0.2.6",
+    minApiVersion: "0.2.8",
     description: "Notas de texto puro, sem formatação, como os .txt do Obsidian.",
     author: "MORPHÈA",
   },
@@ -199,6 +202,11 @@ export default definePlugin({
         };
       },
       renameLinks: (doc, { from, to }) => renameTextLinks(doc.getText(TEXT_KEY), from, to),
+      // Os títulos da Nota não têm identidade (são linhas `# `): só os links dela para títulos de outros mudam.
+      renameHeadingLinks: (doc, rename) => {
+        const text = doc.getText(TEXT_KEY);
+        return applyEdits(text, headingRenameEdits(text.toString(), rename));
+      },
     });
   },
 });

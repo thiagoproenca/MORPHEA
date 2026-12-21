@@ -66,3 +66,40 @@ test("na Nota: Ctrl+clique em [[Nome#Título]] abre no título; título que não
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(page.getByText("Não há o título “Inexistente” em “SQL”")).toBeVisible();
 });
+
+test("renomear um título atualiza os links para ele, na Página, na Nota e no próprio documento (ADR-045)", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await newDocument(page, "SQL");
+  await openDocument(page, "SQL");
+  await editor(page, "SQL").click();
+  await page.keyboard.type("# Joins\ntexto\n");
+  // Os títulos entram no índice com o salvamento.
+  await waitSaved(page);
+  await page.keyboard.type("volta para [[#joi");
+  await page.getByRole("option", { name: /^Joins/ }).click();
+  await waitSaved(page);
+
+  await newDocument(page, "Resumo");
+  await openDocument(page, "Resumo");
+  await editor(page, "Resumo").click();
+  await page.keyboard.type("ver [[SQL#joi");
+  await page.getByRole("option", { name: /SQL › Joins/ }).click();
+  await newNote(page, "Rascunho");
+  await openDocument(page, "Rascunho");
+  await write(page, "Rascunho", "[[SQL#Joins|junções]]");
+  await waitSaved(page);
+
+  // Edita o texto do título, letra a letra, no meio dele.
+  await openDocument(page, "SQL");
+  await editor(page, "SQL").getByRole("heading", { name: "Joins" }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" internos");
+  await expect(page.getByText("3 links atualizados para o título “Joins internos”")).toBeVisible();
+  await expect(editor(page, "SQL").getByRole("link", { name: "Joins internos" })).toBeVisible();
+
+  await openDocument(page, "Resumo");
+  await expect(editor(page, "Resumo").getByRole("link", { name: "SQL › Joins internos" })).toBeVisible();
+  await openDocument(page, "Rascunho");
+  await expect(editor(page, "Rascunho")).toHaveValue("[[SQL#Joins internos|junções]]");
+});
