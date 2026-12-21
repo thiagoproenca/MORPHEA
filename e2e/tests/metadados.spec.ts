@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createSpace, newDocument, newNote, openDocument, reopen, tab, treeItem, waitSaved } from "./helpers";
+import { createSpace, editor, newDocument, newNote, openDocument, reopen, tab, treeItem, waitSaved } from "./helpers";
 
 /** M1 passo 4: Metadados — propriedades tipadas no item da árvore (ADR-030). */
 
@@ -108,4 +108,48 @@ test("propriedade de link aponta para um documento e aparece nos backlinks", asy
   await expect(tab(page, "Livro")).toBeVisible();
   await page.getByRole("button", { name: "Mostrar ou ocultar o painel direito" }).click();
   await expect(page.getByRole("complementary", { name: "Painel direito" }).getByRole("button", { name: /Resumo/ })).toBeVisible();
+});
+
+test("aliases: propriedade padrão sempre lista; [[apelido]] abre a página, pelo menu, digitado e no Ctrl+P (ADR-047)", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await newDocument(page, "Banco de Dados");
+  await newDocument(page, "Resumo");
+  await openDocument(page, "Banco de Dados");
+
+  // Sugerida ao adicionar, já como lista, e o tipo não muda.
+  await page.getByRole("button", { name: /Adicionar propriedade/ }).first().click();
+  await expect(page.locator("datalist option[value='aliases']")).toHaveCount(1);
+  await page.getByLabel("Nome da nova propriedade").fill("aliases");
+  await page.getByLabel("Nome da nova propriedade").press("Enter");
+  const items = panel(page).getByLabel("Adicionar em “aliases”");
+  await items.fill("BD");
+  await items.press("Enter");
+  await page.getByRole("button", { name: /^Tipo de “aliases”/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Texto", exact: true })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await waitSaved(page);
+
+  // Pelo menu [[: o apelido aparece e o link mostra o apelido.
+  await openDocument(page, "Resumo");
+  await editor(page, "Resumo").click();
+  await page.keyboard.type("ver [[bd");
+  await page.getByRole("option", { name: /^BD.*Apelido de “Banco de Dados”/ }).click();
+  const link = editor(page, "Resumo").getByRole("link", { name: "BD", exact: true });
+  await expect(link).toBeVisible();
+  // Digitado até fechar: também acha pelo apelido.
+  await page.keyboard.type("e [[bd]]");
+  await expect(editor(page, "Resumo").getByRole("link", { name: "bd", exact: true })).toBeVisible();
+  await link.click();
+  await expect(tab(page, "Banco de Dados")).toHaveClass(/dv-active-tab/);
+  await expect(treeItem(page, "BD")).toHaveCount(0);
+
+  // Ctrl+P acha pelo apelido e não oferece criar uma página com esse nome.
+  await openDocument(page, "Resumo");
+  await page.keyboard.press("ControlOrMeta+P");
+  await page.keyboard.type("bd");
+  await expect(page.getByRole("option").first()).toContainText("Apelido de “Banco de Dados”");
+  await expect(page.getByRole("option", { name: /Criar página/ })).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(tab(page, "Banco de Dados")).toHaveClass(/dv-active-tab/);
 });

@@ -77,9 +77,19 @@ export function readTypedLink(
   if (!rawName) return embed ? null : { embed, target: "", name: "", heading: canonical(self), alias };
   const name = rawName.split("/").pop()?.trim() || rawName;
   const wanted = fold(name);
-  const found = documents.find((d) => fold(d.name) === wanted);
+  // Pelo nome; senão, por um apelido (ADR-047), e o link mostra o apelido digitado.
+  const byName = documents.find((d) => fold(d.name) === wanted);
+  const byAlias = byName ? undefined : documents.find((d) => d.aliases?.some((a) => fold(a) === wanted));
+  const found = byName ?? byAlias;
   if (found && embed && found.id === self) return null;
-  return { embed, target: found?.id ?? "", name: found?.name ?? name, heading: found ? canonical(found.id) : typed, alias };
+  const shown = alias || (byAlias && !embed ? name : "");
+  return {
+    embed,
+    target: found?.id ?? "",
+    name: found?.name ?? name,
+    heading: found ? canonical(found.id) : typed,
+    alias: shown,
+  };
 }
 
 /**

@@ -38,6 +38,20 @@ describe("resolveLink", () => {
     expect(resolveLink(tree.resolved(), { name: "Ideias" })).toMatchObject({ status: "ok", id: nova.id });
   });
 
+  it("pelo apelido (aliases), depois do nome e antes da lixeira (ADR-047)", () => {
+    const tree = makeTree();
+    const bd = tree.createDocument({ name: "Banco de Dados", docType: "page" });
+    tree.setProperty(bd.id, "aliases", ["BD", "SGBD"]);
+    expect(resolveLink(tree.resolved(), { name: "bd" })).toEqual({ status: "ok", id: bd.id, name: "Banco de Dados" });
+    expect(documentSummaries(tree.resolved())[0]).toMatchObject({ aliases: ["BD", "SGBD"] });
+    // Um documento com o nome vence o apelido de outro.
+    const outro = tree.createDocument({ name: "BD", docType: "page" });
+    expect(resolveLink(tree.resolved(), { name: "BD" }).id).toBe(outro.id);
+    // O apelido de um documento vivo vence um documento na lixeira com esse nome.
+    tree.moveToTrash(outro.id);
+    expect(resolveLink(tree.resolved(), { name: "BD" }).id).toBe(bd.id);
+  });
+
   it("lista só documentos fora da lixeira, com o caminho", () => {
     const tree = makeTree();
     const bd = tree.createStructure({ kind: "project", name: "Banco de Dados" });

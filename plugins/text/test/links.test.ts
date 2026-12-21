@@ -100,3 +100,13 @@ describe("título renomeado (ADR-045)", () => {
     expect(out).toBe("Ver [[Aula#Visão geral|intro]], [[Outra#Introdução]] e [[aula#Visão geral]].");
   });
 });
+
+describe("apelidos no menu [[ da Nota (ADR-047)", () => {
+  it("o apelido vira [[Nome|Apelido]]", async () => {
+    const { textLinkChoices } = await import("../src/link-ui");
+    const docs = [{ id: "bd", name: "Banco de Dados", docType: "page", path: "", aliases: ["BD"] }];
+    expect(textLinkChoices(docs, "bd", "self")).toEqual([
+      { label: "BD", detail: "Apelido de “Banco de Dados”", insert: "[[Banco de Dados|BD]]" },
+    ]);
+  });
+});

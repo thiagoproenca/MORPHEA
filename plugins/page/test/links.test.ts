@@ -127,6 +127,24 @@ describe("links para blocos (ADR-046)", () => {
   });
 });
 
+describe("apelidos no menu [[ (ADR-047)", () => {
+  it("o apelido que bate vira opção para o documento, mostrando o apelido; exato não oferece criar", () => {
+    const docs: DocumentSummary[] = [
+      { id: "bd", name: "Banco de Dados", docType: "page", path: "", aliases: ["BD", "SGBD"] },
+      { id: "bio", name: "Biologia", docType: "page", path: "" },
+    ];
+    expect(linkChoices(docs, "bd", "self")).toEqual([
+      { target: "bd", name: "Banco de Dados", path: "", docType: "page", alias: "BD", viaAlias: "BD" },
+      { target: "bd", name: "Banco de Dados", path: "", docType: "page", alias: "SGBD", viaAlias: "SGBD" },
+    ]);
+    // Bateu pelo nome: o apelido não repete o documento.
+    expect(linkChoices(docs, "banco", "self").map((c) => c.viaAlias)).toEqual([undefined, undefined]);
+    expect(linkChoices(docs, "bd#", "self", () => ["Joins"])).toEqual([
+      { target: "bd", name: "Banco de Dados", path: "", heading: "Joins" },
+    ]);
+  });
+});
+
 describe("menu [[", () => {
   const docs: DocumentSummary[] = [
     { id: "a", name: "Cálculo II", docType: "page", path: "" },

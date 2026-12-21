@@ -1,5 +1,7 @@
 import {
   PROPERTY_TYPES,
+  STANDARD_PROPERTIES,
+  standardPropertyType,
   readAs,
   SYSTEM_PROPERTIES,
   TreeError,
@@ -66,16 +68,18 @@ export function Metadata({ docId, readOnly }: { docId: NodeId; readOnly: boolean
   };
 
   const typeMenu = (event: MouseEvent, name: string) => {
-    const current = types.get(name) ?? "text";
+    const current = session.tree.propertyType(name) ?? types.get(name) ?? "text";
+    // As padrão (ADR-047) têm tipo fixo: o app as lê.
+    const fixed = standardPropertyType(name) !== undefined;
     setMenu({
       x: event.clientX,
       y: event.clientY,
       items: [
         ...PROPERTY_TYPES.map(
           (t): MenuItem => ({
-            label: t.type === current ? `${t.label} (atual)` : t.label,
+            label: t.type === current ? `${t.label} (${fixed ? "fixo" : "atual"})` : t.label,
             icon: TYPE_ICONS[t.type],
-            disabled: t.type === current,
+            disabled: t.type === current || fixed,
             run: () => run(() => session.tree.setPropertyType(name, t.type)),
           }),
         ),
@@ -152,7 +156,7 @@ export function Metadata({ docId, readOnly }: { docId: NodeId; readOnly: boolean
       onOpen={setAdding}
       onAdd={(name) =>
         run(() => {
-          const type = session.tree.propertyType(name) ?? "text";
+          const type = session.tree.propertyType(name) ?? standardPropertyType(name) ?? "text";
           session.tree.setProperty(ownerId, name, emptyFor(type), type);
         })
       }
@@ -332,7 +336,9 @@ function PropertyRow(props: RowProps): ReactElement {
             type="button"
             disabled={readOnly}
             onDoubleClick={() => setRenaming(true)}
-            title={readOnly ? name : `${name} — clique duas vezes para renomear`}
+            title={
+              STANDARD_HINTS.get(name) ?? (readOnly ? name : `${name} — clique duas vezes para renomear`)
+            }
             className="min-w-0 flex-1 truncate text-left disabled:cursor-default"
           >
             {name}
@@ -605,6 +611,9 @@ function LinkValueEditor(props: {
   );
 }
 
+/** Dica das propriedades padrão (ADR-047), no lugar da do nome. */
+const STANDARD_HINTS = new Map<string, string>(STANDARD_PROPERTIES.map((p) => [p.name, p.hint]));
+
 function AddProperty(props: {
   services: WorkbenchServices;
   existing: readonly string[];
@@ -613,7 +622,10 @@ function AddProperty(props: {
   onAdd(name: string): void;
 }): ReactElement {
   const listId = useId();
-  const known = [...props.services.session.tree.propertyTypes().keys()].filter((n) => !props.existing.includes(n));
+  // As padrão primeiro (como no Obsidian), depois as que o Space já usa.
+  const known = [
+    ...new Set([...STANDARD_PROPERTIES.map((p) => p.name), ...props.services.session.tree.propertyTypes().keys()]),
+  ].filter((n) => !props.existing.includes(n));
   if (!props.open) {
     return (
       <div className="col-span-2">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isIsoDate, readAs, typeOfValue } from "../src/properties/types";
+import { aliasesOf, isIsoDate, readAs, typeOfValue } from "../src/properties/types";
 import { TreeError } from "../src/tree/errors";
 import { makeTree } from "./helpers";
 
@@ -105,5 +105,19 @@ describe("propriedades na árvore", () => {
     tree.setProperty(a.id, "tags", ["sql", "prova"], "tags");
     tree.setProperty(b.id, "tags", ["er", "sql"]);
     expect(tree.propertyValues("tags")).toEqual(["er", "prova", "sql"]);
+  });
+});
+
+describe("propriedades padrão (ADR-047)", () => {
+  it("aliases é sempre lista: ganha o tipo ao ser criada e não muda de tipo", () => {
+    const { tree } = makeTree();
+    const a = tree.createDocument({ name: "Banco de Dados", docType: "page" });
+    tree.setProperty(a.id, "aliases", "BD");
+    expect(tree.propertyType("aliases")).toBe("list");
+    expect(() => tree.setPropertyType("aliases", "text")).toThrow(TreeError);
+    tree.setProperty(a.id, "aliases", ["BD", "  ", "SGBD"]);
+    expect(aliasesOf(tree.get(a.id)?.properties)).toEqual(["BD", "SGBD"]);
+    expect(aliasesOf({ aliases: "só um" })).toEqual(["só um"]);
+    expect(aliasesOf(undefined)).toEqual([]);
   });
 });
