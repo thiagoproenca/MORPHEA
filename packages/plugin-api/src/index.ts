@@ -30,6 +30,7 @@ export type {
   EditorContext,
   DocumentAssets,
   EditorInstance,
+  EmbedContext,
   ExportContext,
   FileImporter,
   ImportedFile,

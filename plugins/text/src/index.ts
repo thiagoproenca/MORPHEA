@@ -1,7 +1,7 @@
-import { definePlugin, type EditorContext, type EditorInstance, type Y } from "@morphea/plugin-api";
+import { definePlugin, type EditorContext, type EditorInstance, type EmbedContext, type Y } from "@morphea/plugin-api";
 import { applyTextChange, BINDING_ORIGIN, transformIndex } from "./binding";
 import { attachLinkUi, caretPoint } from "./link-ui";
-import { findLinks, renameEdits, textHeadings } from "./links";
+import { findLinks, renameEdits, textHeadings, textSection } from "./links";
 
 /** Nome do `Y.Text` com o conteúdo, dentro do `Y.Doc` do documento. */
 export const TEXT_KEY = "text";
@@ -168,7 +168,7 @@ export default definePlugin({
     id: "text",
     name: "Nota",
     version: "0.1.0",
-    minApiVersion: "0.2.5",
+    minApiVersion: "0.2.6",
     description: "Notas de texto puro, sem formatação, como os .txt do Obsidian.",
     author: "MORPHÈA",
   },
@@ -179,6 +179,7 @@ export default definePlugin({
       icon: "notepad-text",
       createLabel: "Nova nota",
       mount: mountTextEditor,
+      embed: mountTextEmbed,
       exporter: {
         // .md com o texto igual: abre no Obsidian, com os [[links]] (ADR-037).
         extension: "md",
@@ -205,4 +206,36 @@ export default definePlugin({
 /** Sem acento e sem maiúsculas, para achar o título de `[[Nota#Título]]`. */
 function foldTitle(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
+}
+
+/**
+ * Nota embutida numa Página (`![[Nota]]`, ADR-041): o texto, ou só a seção do
+ * título, só para leitura e acompanhando as edições.
+ */
+export function mountTextEmbed(container: HTMLElement, context: EmbedContext): EditorInstance {
+  const text = context.doc.getText(TEXT_KEY);
+  const box = container.ownerDocument.createElement("div");
+  box.className = "mo-text-embed";
+  Object.assign(box.style, {
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    fontFamily: "var(--mo-doc-font, var(--mo-font-text))",
+    fontSize: "var(--mo-doc-font-size, var(--mo-font-size-text))",
+    lineHeight: "1.6",
+    color: "var(--mo-text)",
+  });
+  container.append(box);
+  const render = () => {
+    const section = textSection(text.toString(), context.heading, foldTitle);
+    box.textContent = section ?? `Não há o título “${context.heading}” nesta nota.`;
+    box.style.color = section === null ? "var(--mo-text-faint)" : "var(--mo-text)";
+  };
+  render();
+  text.observe(render);
+  return {
+    dispose: () => {
+      text.unobserve(render);
+      box.remove();
+    },
+  };
 }

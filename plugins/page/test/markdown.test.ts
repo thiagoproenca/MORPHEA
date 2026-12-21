@@ -184,3 +184,46 @@ describe("menu [[ com # (API 0.2.5)", () => {
     expect(linkChoices(docs, "Não existe#x", "self", headings)).toEqual([]);
   });
 });
+
+describe("embeds (ADR-041)", () => {
+  function doc(blocks: [string, Record<string, string>, string?][]): Y.XmlFragment {
+    const d = new Y.Doc();
+    const fragment = d.getXmlFragment(FRAGMENT_KEY);
+    const group = new Y.XmlElement("blockGroup");
+    fragment.insert(0, [group]);
+    blocks.forEach(([type, attrs, text], i) => {
+      const container = new Y.XmlElement("blockContainer");
+      const el = new Y.XmlElement(type);
+      group.insert(i, [container]);
+      container.insert(0, [el]);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      if (text) el.insert(0, [new Y.XmlText(text)]);
+    });
+    return fragment;
+  }
+
+  it("bloco de embed vira ![[Nome#Título]] e conta como link", async () => {
+    const { pageText } = await import("../src/content");
+    const fragment = doc([["embed", { target: "a1", name: "SQL", heading: "Joins" }]]);
+    expect(pageToMarkdown(fragment, { linkText: (l) => l.name })).toBe("![[SQL#Joins]]\n");
+    expect(pageText(fragment).links).toEqual([{ target: "a1", name: "SQL", heading: "Joins" }]);
+  });
+
+  it("seção: do título até o próximo de nível igual ou maior", async () => {
+    const { sectionOf } = await import("../src/preview");
+    const fragment = doc([
+      ["heading", { level: "1" }, "Joins"],
+      ["paragraph", {}, "inner"],
+      ["heading", { level: "2" }, "Externas"],
+      ["paragraph", {}, "left"],
+      ["heading", { level: "1" }, "Subconsultas"],
+      ["paragraph", {}, "fim"],
+    ]);
+    const group = fragment.toArray()[0] as Y.XmlElement;
+    const blocks = group.toArray() as Y.XmlElement[];
+    const text = (els: Y.XmlElement[] | null) => els?.map((b) => (b.toArray()[0] as Y.XmlElement).toString().replace(/<[^>]+>/g, ""));
+    expect(text(sectionOf(blocks, "joins"))).toEqual(["Joins", "inner", "Externas", "left"]);
+    expect(text(sectionOf(blocks, "Externas"))).toEqual(["Externas", "left"]);
+    expect(sectionOf(blocks, "Não existe")).toBeNull();
+  });
+});

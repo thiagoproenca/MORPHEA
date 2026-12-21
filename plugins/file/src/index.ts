@@ -174,7 +174,7 @@ export default definePlugin({
     id: "file",
     name: "Arquivo",
     version: "0.1.0",
-    minApiVersion: "0.2.4",
+    minApiVersion: "0.2.6",
     description: "PDF, imagem, vídeo, áudio ou qualquer arquivo colocado no Space, com visualizador.",
     author: "MORPHÈA",
   },
@@ -186,6 +186,8 @@ export default definePlugin({
       // Criado importando um arquivo, não do zero.
       createLabel: "Importar arquivo",
       mount: mountFileViewer,
+      // `![[relatorio.pdf]]` numa Página: o mesmo visualizador (ADR-041).
+      embed: (container, embedContext) => mountFileViewer(container, { ...embedContext, readOnly: true }),
       importFile: { accepts: ["*/*"], write: writeFile },
       // O arquivo sai como é, com o nome do documento (que já tem a extensão).
       exporter: {

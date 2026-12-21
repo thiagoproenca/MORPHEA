@@ -69,3 +69,15 @@ describe("links para títulos (API 0.2.5)", () => {
     expect(textLinkChoices(docs, "#re", "self", headings).map((c) => c.insert)).toEqual(["[[#Revisão]]"]);
   });
 });
+
+describe("seção da Nota (ADR-041)", () => {
+  it("do título até o próximo de nível igual ou maior", async () => {
+    const { textSection } = await import("../src/links");
+    const fold = (s: string) => s.toLowerCase();
+    const text = "intro\n# Joins\na\n## Externas\nb\n# Fim\nc";
+    expect(textSection(text, "joins", fold)).toBe("# Joins\na\n## Externas\nb");
+    expect(textSection(text, "Externas", fold)).toBe("## Externas\nb");
+    expect(textSection(text, undefined, fold)).toBe(text);
+    expect(textSection(text, "nada", fold)).toBeNull();
+  });
+});

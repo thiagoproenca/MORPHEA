@@ -8,6 +8,7 @@ import type { AppearanceController } from "../appearance";
 import { EditorArea, openDocumentIn, type DocumentPanelParams } from "../editors/EditorArea";
 import { Explorer } from "../explorer/Explorer";
 import { Backlinks } from "../knowledge/Backlinks";
+import { mountEmbed } from "../editors/embed";
 import { followLink } from "../knowledge/follow";
 import { AssetUrls } from "../assets/assets";
 import { downloadFile } from "../export/download";
@@ -81,6 +82,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       resolveLink: (link) => resolveLink(session.tree.resolved(), link),
       followLink: (link, from) => followLink(s, links, link, from),
       headingsOf: (id) => links.headingsOf(id),
+      mountEmbed: (container, link, from) => mountEmbed(s, links, container, link, from),
       onDocumentsChange: (listener) => session.tree.events.on("tree.changed", () => listener()),
     };
     const s: WorkbenchServices = {

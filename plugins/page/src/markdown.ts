@@ -1,5 +1,7 @@
 import type { ExportContext, LinkRef, Y } from "@morphea/plugin-api";
 import { WIKILINK_TYPE } from "./keys";
+import { EMBED_TYPE } from "./keys-embed";
+import { linkOf } from "./preview";
 
 /**
  * Página → Markdown, lendo direto do Yjs (sem montar o BlockNote). Serve para
@@ -291,6 +293,13 @@ class Writer {
       case "file": {
         const media = this.media(el, indent);
         if (media !== null) push(media);
+        return null;
+      }
+      case EMBED_TYPE: {
+        // `![[Nome#Título]]`, como o Obsidian lê (ADR-041).
+        const link = linkOf(el);
+        if (!link.target && !link.name && !link.heading) return null;
+        push(`${indent}!${wikilinkText(link, "", this.context)}`);
         return null;
       }
       case "divider":
