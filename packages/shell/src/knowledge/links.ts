@@ -22,7 +22,7 @@ export function documentSummaries(tree: ResolvedTree): DocumentSummary[] {
   const out: DocumentSummary[] = [];
   for (const node of tree.nodes.values()) {
     if (node.kind !== "document" || tree.trashed.has(node.id)) continue;
-    const aliases = aliasesOf(node.properties);
+    const aliases = documentAliases(tree, node.id);
     out.push({
       id: node.id,
       name: node.name,
@@ -33,6 +33,17 @@ export function documentSummaries(tree: ResolvedTree): DocumentSummary[] {
   }
   const collator = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
   return out.sort((a, b) => collator.compare(a.path, b.path) || collator.compare(a.name, b.name));
+}
+
+/**
+ * Apelidos de um documento (ADR-047). Na página de um projeto ou pasta, as
+ * propriedades moram na estrutura (ADR-030), então os apelidos também.
+ */
+export function documentAliases(tree: ResolvedTree, id: NodeId): string[] {
+  const node = tree.nodes.get(id);
+  if (!node) return [];
+  const parent = node.role === "note" ? (tree.parentOf.get(id) ?? null) : null;
+  return aliasesOf((parent ? tree.nodes.get(parent) : node)?.properties);
 }
 
 function byCreation(a: TreeNode, b: TreeNode): number {
@@ -60,7 +71,7 @@ export function resolveLink(tree: ResolvedTree, link: LinkRef): ResolvedLink {
   for (const node of tree.nodes.values()) {
     if (node.kind !== "document") continue;
     if (normalizeName(node.name) === wanted) (tree.trashed.has(node.id) ? trashed : live).push(node);
-    else if (!tree.trashed.has(node.id) && aliasesOf(node.properties).some((a) => normalizeName(a) === wanted)) {
+    else if (!tree.trashed.has(node.id) && documentAliases(tree, node.id).some((a) => normalizeName(a) === wanted)) {
       aliased.push(node);
     }
   }
