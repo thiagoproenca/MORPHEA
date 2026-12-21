@@ -5,10 +5,10 @@ import { createSpace, editor, newDocument, openDocument, reopen, waitSaved } fro
 
 /** M1 passo 9c: sites, vídeos e mapas na Página (ADR-042). Sem rede no CI: confere o quadro, não o site. */
 
+/** Digita no cursor atual: depois de confirmar um endereço, ele já está na linha de baixo. */
 async function slash(page: Page, doc: string, what: string, title: string) {
-  // No último parágrafo: no meio do editor pode estar o quadro de um site.
-  await editor(page, doc).locator('[data-content-type="paragraph"]').last().click();
   await page.keyboard.type(`/${what}`);
+  await expect(editor(page, doc).getByText(`/${what}`)).toBeVisible();
   await page.getByRole("option", { name: new RegExp(title) }).click();
 }
 
@@ -19,7 +19,14 @@ test("vídeo do YouTube embutido, troca para cartão e volta depois de recarrega
   await createSpace(page, "Faculdade");
   await newDocument(page, "Aula");
   await openDocument(page, "Aula");
+  await editor(page, "Aula").click();
 
+  await slash(page, "Aula", "cartao", "Cartão de link");
+  await page.getByLabel("Endereço para embutir").fill("pt.wikipedia.org/wiki/SQL");
+  await page.getByRole("button", { name: "Cartão", exact: true }).click();
+  await expect(page.getByRole("button", { name: /pt\.wikipedia\.org/ })).toBeVisible();
+
+  // O cursor desceu para a linha de baixo do cartão, como no Notion.
   await slash(page, "Aula", "video", "Site, vídeo ou mapa");
   const address = page.getByLabel("Endereço para embutir");
   await address.fill("javascript:alert(1)");
@@ -33,13 +40,9 @@ test("vídeo do YouTube embutido, troca para cartão e volta depois de recarrega
 
   await page.getByRole("button", { name: "Mostrar como cartão" }).click();
   await expect(page.getByRole("button", { name: /youtube\.com/ })).toBeVisible();
-  await page.getByRole("button", { name: "Mostrar a página aqui" }).click();
+  await page.locator(".mo-web-card", { hasText: "youtube.com" }).getByRole("button", { name: "Mostrar a página aqui" }).click();
   await expect(frame).toBeVisible();
 
-  await slash(page, "Aula", "cartao", "Cartão de link");
-  await page.getByLabel("Endereço para embutir").fill("pt.wikipedia.org/wiki/SQL");
-  await page.getByRole("button", { name: "Cartão", exact: true }).click();
-  await expect(page.getByRole("button", { name: /pt\.wikipedia\.org/ })).toBeVisible();
   await waitSaved(page);
   expect(blocked).toEqual([]);
 

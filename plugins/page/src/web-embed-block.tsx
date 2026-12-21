@@ -1,3 +1,4 @@
+import type { BlockNoteEditor } from "@blocknote/core";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useState, type ReactElement } from "react";
 import { WEB_EMBED_TYPE } from "./keys-embed";
@@ -30,7 +31,23 @@ export const webEmbedBlock = createReactBlockSpec(
         props.editor.updateBlock(props.block, { props: { ...props.block.props, ...next } });
       const parsed = parseWebUrl(url);
 
-      if (!parsed) return <AddressForm editable={editable} mode={mode} onSubmit={(href, m) => set({ url: href, mode: m })} />;
+      // Como no Notion: confirmado o endereço, o cursor desce para a linha de baixo (criada se faltar).
+      const submitted = (href: string, m: "embed" | "card") => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- o bloco de baixo é de outro tipo
+        const editor = props.editor as unknown as BlockNoteEditor<any, any, any>;
+        editor.updateBlock(props.block, { props: { ...props.block.props, url: href, mode: m } });
+        let next = editor.getNextBlock(props.block.id);
+        if (!next) {
+          editor.insertBlocks([{ type: "paragraph" }], props.block.id, "after");
+          next = editor.getNextBlock(props.block.id);
+        }
+        if (next) {
+          editor.setTextCursorPosition(next, "start");
+          editor.focus();
+        }
+      };
+
+      if (!parsed) return <AddressForm editable={editable} mode={mode} onSubmit={submitted} />;
 
       const site = siteOf(parsed);
       const toggle = editable && (
