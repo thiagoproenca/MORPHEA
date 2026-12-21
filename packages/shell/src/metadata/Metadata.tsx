@@ -12,6 +12,7 @@ import {
   type PropertyVisibility,
   type ResolvedTree,
 } from "@morphea/core";
+import { normalizeTag } from "@morphea/plugin-api";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
 import { followLink } from "../knowledge/follow";
@@ -364,9 +365,11 @@ function PropertyRow(props: RowProps): ReactElement {
               value={read.value as readonly string[]}
               readOnly={readOnly}
               tags={type === "tags"}
-              suggestions={tree.propertyValues(name)}
+              // Tags (ADR-048): as do Space inteiro, também as escritas no texto.
+              suggestions={type === "tags" ? mergeTags(services.links.allTags(), tree.propertyValues(name)) : tree.propertyValues(name)}
               onChange={set}
               name={name}
+              {...(type === "tags" ? { onOpen: (tag: string) => services.workspace.searchTag?.(tag) } : {})}
             />
           ) : type === "link" ? (
             <LinkValueEditor
@@ -436,6 +439,16 @@ function DateValue(props: { value: string; readOnly: boolean; name: string; onCh
   );
 }
 
+/** Tags do Space e as já usadas nesta propriedade, sem repetir (sem acento nem maiúsculas). */
+function mergeTags(...lists: (readonly string[])[]): string[] {
+  const seen = new Map<string, string>();
+  for (const tag of lists.flat()) {
+    const key = normalizeTag(tag);
+    if (key && !seen.has(key)) seen.set(key, tag.replace(/^#+/, ""));
+  }
+  return [...seen.values()];
+}
+
 function ListValue(props: {
   value: readonly string[];
   readOnly: boolean;
@@ -443,6 +456,8 @@ function ListValue(props: {
   name: string;
   suggestions: readonly string[];
   onChange(v: string[]): void;
+  /** Tags: clicar numa abre a busca pelos documentos com ela (ADR-048). */
+  onOpen?(item: string): void;
 }): ReactElement {
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -477,7 +492,23 @@ function ListValue(props: {
           key={item}
           className={`flex items-center gap-0.5 rounded-control px-1.5 text-small ${props.tags ? "bg-accent-subtle text-accent" : "bg-active text-fg"}`}
         >
-          {props.tags ? `#${item}` : item}
+          {props.onOpen ? (
+            <button
+              type="button"
+              title={`Ver os documentos com #${item}`}
+              className="hover:underline"
+              onClick={(e) => {
+                e.stopPropagation();
+                props.onOpen?.(item);
+              }}
+            >
+              #{item}
+            </button>
+          ) : props.tags ? (
+            `#${item}`
+          ) : (
+            item
+          )}
           {!props.readOnly && (
             <button
               type="button"

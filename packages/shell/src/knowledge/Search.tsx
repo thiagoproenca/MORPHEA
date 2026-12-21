@@ -103,7 +103,7 @@ export function Search(): ReactElement {
         {query.trim() === "" ? (
           <p className="px-2 text-small text-faint">
             Palavras do título, do texto ou das propriedades. Acentos e maiúsculas não importam, e o começo de uma palavra
-            basta.
+            basta. Para tags, #nome ou tag:nome.
           </p>
         ) : !links.ready ? (
           <p className="px-2 text-small text-faint">Lendo os documentos do Space…</p>

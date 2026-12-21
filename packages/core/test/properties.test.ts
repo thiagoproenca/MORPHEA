@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aliasesOf, isIsoDate, readAs, typeOfValue } from "../src/properties/types";
+import { aliasesOf, propertyTags, isIsoDate, readAs, typeOfValue } from "../src/properties/types";
 import { TreeError } from "../src/tree/errors";
 import { makeTree } from "./helpers";
 
@@ -119,5 +119,16 @@ describe("propriedades padrão (ADR-047)", () => {
     expect(aliasesOf(tree.get(a.id)?.properties)).toEqual(["BD", "SGBD"]);
     expect(aliasesOf({ aliases: "só um" })).toEqual(["só um"]);
     expect(aliasesOf(undefined)).toEqual([]);
+  });
+});
+
+describe("tags como propriedade padrão (ADR-048)", () => {
+  it("tags é sempre do tipo Tags; a leitura tira o # e aceita texto", () => {
+    const { tree } = makeTree();
+    const a = tree.createDocument({ name: "Aula", docType: "page" });
+    tree.setProperty(a.id, "tags", ["#sql", "prova"]);
+    expect(tree.propertyType("tags")).toBe("tags");
+    expect(propertyTags(tree.get(a.id)?.properties)).toEqual(["sql", "prova"]);
+    expect(propertyTags({ tags: "#a, b  c" })).toEqual(["a", "b", "c"]);
   });
 });

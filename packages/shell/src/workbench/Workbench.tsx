@@ -90,6 +90,12 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       followLink: (link, from) => followLink(s, links, link, from),
       headingsOf: (id) => links.headingsOf(id),
       blocksOf: (id) => links.blocksOf(id),
+      // Clicar numa tag abre a busca por ela, como no Obsidian (ADR-048).
+      searchTag: (tag) => {
+        ui.update({ searchQuery: `tag:${tag.replace(/^#+/, "")}` });
+        void host.executeCommand("workbench.search");
+      },
+      allTags: () => links.allTags(),
       mountEmbed: (container, link, from) => mountEmbed(s, links, container, link, from),
       openExternal: (url) => {
         // Só https: nada de javascript:, file: ou endereços do próprio app.

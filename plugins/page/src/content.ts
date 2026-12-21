@@ -1,4 +1,4 @@
-import { Y, type HeadingRename, type IndexedBlock, type LinkRef } from "@morphea/plugin-api";
+import { findTags, Y, type HeadingRename, type IndexedBlock, type LinkRef } from "@morphea/plugin-api";
 import { WIKILINK_TYPE } from "./keys";
 import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
 
@@ -10,6 +10,8 @@ export interface PageText {
   readonly headingIds: readonly string[];
   /** Blocos com texto e o começo dele, para `[[Nome#^id]]` (ADR-046). */
   readonly blocks: readonly IndexedBlock[];
+  /** `#tags` escritas no texto, fora de código (ADR-048). */
+  readonly tags: readonly string[];
   /** Wikilinks na ordem em que aparecem. */
   readonly links: readonly LinkRef[];
 }
@@ -44,6 +46,7 @@ export function pageText(fragment: Y.XmlFragment): PageText {
   const headings: string[] = [];
   const headingIds: string[] = [];
   const blocks: IndexedBlock[] = [];
+  const tags: string[] = [];
   const links: LinkRef[] = [];
   const visit = (node: XmlNode): void => {
     if (!isElement(node)) return;
@@ -73,6 +76,8 @@ export function pageText(fragment: Y.XmlFragment): PageText {
     const trimmed = line.trim();
     if (trimmed === "") return;
     lines.push(trimmed);
+    // Em bloco de código, `#` é código, não tag (como no Obsidian).
+    if (node.nodeName !== "codeBlock") for (const t of findTags(line)) tags.push(t.tag);
     // O bloco (blockContainer) em volta guarda o ID, que não muda ao editar o texto.
     const raw = node.parent instanceof Y.XmlElement ? node.parent.getAttribute("id") : undefined;
     const id = typeof raw === "string" ? raw : "";
@@ -83,7 +88,7 @@ export function pageText(fragment: Y.XmlFragment): PageText {
     }
   };
   for (const node of fragment.toArray() as XmlNode[]) visit(node);
-  return { lines, headings, headingIds, blocks, links };
+  return { lines, headings, headingIds, blocks, tags, links };
 }
 
 function readLink(element: Y.XmlElement): LinkRef {

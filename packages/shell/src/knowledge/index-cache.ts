@@ -6,7 +6,7 @@ import type { IndexedBlock, IndexedContent, LinkRef, PluginHost } from "@morphea
  * documento embutido passa a extrair o conteúdo de outro jeito sem trocar a
  * versão do plugin: o cache antigo é descartado e tudo é lido de novo.
  */
-export const INDEX_CACHE_FORMAT = 3;
+export const INDEX_CACHE_FORMAT = 4;
 
 /** Espera depois da última mudança para gravar o cache. */
 export const INDEX_CACHE_DELAY = 2000;
@@ -96,6 +96,7 @@ export class IndexCache {
         ...(content.headings?.length ? { headings: [...content.headings] } : {}),
         ...(content.headingIds?.length ? { headingIds: [...content.headingIds] } : {}),
         ...(content.blocks?.length ? { blocks: content.blocks.map((b) => ({ id: b.id, text: b.text })) } : {}),
+        ...(content.tags?.length ? { tags: [...content.tags] } : {}),
         ...(content.links?.length ? { links: content.links.map(copyLink) } : {}),
       },
     };
@@ -170,9 +171,10 @@ function parseEntry(raw: unknown): Entry | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { hash, type, content } = raw as { hash?: unknown; type?: unknown; content?: unknown };
   if (typeof hash !== "string" || typeof type !== "string" || typeof content !== "object" || content === null) return null;
-  const { text, headings, headingIds, blocks, links } = content as {
+  const { text, headings, headingIds, blocks, tags, links } = content as {
     text?: unknown;
     blocks?: unknown;
+    tags?: unknown;
     headings?: unknown;
     headingIds?: unknown;
     links?: unknown;
@@ -182,6 +184,7 @@ function parseEntry(raw: unknown): Entry | null {
   if (headingIds !== undefined && !(Array.isArray(headingIds) && headingIds.every((h) => typeof h === "string"))) return null;
   if (links !== undefined && !(Array.isArray(links) && links.every(isLink))) return null;
   if (blocks !== undefined && !(Array.isArray(blocks) && blocks.every(isBlock))) return null;
+  if (tags !== undefined && !(Array.isArray(tags) && tags.every((t) => typeof t === "string"))) return null;
   return {
     hash,
     type,
@@ -190,6 +193,7 @@ function parseEntry(raw: unknown): Entry | null {
       ...(headings ? { headings: headings as string[] } : {}),
       ...(headingIds ? { headingIds: headingIds as string[] } : {}),
       ...(blocks ? { blocks: (blocks as IndexedBlock[]).map((b) => ({ id: b.id, text: b.text })) } : {}),
+      ...(tags ? { tags: tags as string[] } : {}),
       ...(links ? { links: (links as LinkRef[]).map(copyLink) } : {}),
     },
   };

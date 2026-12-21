@@ -96,6 +96,8 @@ export interface IndexedContent {
    * do texto de cada um, para o menu e para o link mostrar (ADR-046). API 0.2.9.
    */
   readonly blocks?: readonly IndexedBlock[];
+  /** Tags escritas no texto (`#tag`, sem o `#`), na ordem; use `findTags` (ADR-048). API 0.2.11. */
+  readonly tags?: readonly string[];
   /** Wikilinks deste documento, na ordem em que aparecem (repetidos contam). API 0.2. */
   readonly links?: readonly LinkRef[];
 }
@@ -319,6 +321,10 @@ export interface Workspace {
   headingsOf?(id: string): readonly string[];
   /** Blocos de um documento, na ordem, para o menu `[[Nome#^` (ADR-046). API 0.2.9. */
   blocksOf?(id: string): readonly IndexedBlock[];
+  /** Abre a busca pelos documentos com esta tag, como clicar numa tag no Obsidian (ADR-048). API 0.2.11. */
+  searchTag?(tag: string): void;
+  /** Tags em uso no Space, da mais usada para a menos, para sugerir (ADR-048). API 0.2.11. */
+  allTags?(): readonly string[];
   /**
    * Mostra em `container` o documento de um link embutido (`![[Nome]]`): um
    * cabeçalho com o nome (clique segue o link) e o conteúdo só para leitura.

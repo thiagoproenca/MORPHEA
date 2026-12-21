@@ -1,7 +1,7 @@
 import { definePlugin, type EditorContext, type EditorInstance, type EmbedContext, type Y } from "@morphea/plugin-api";
 import { applyTextChange, BINDING_ORIGIN, transformIndex } from "./binding";
 import { attachLinkUi, caretPoint } from "./link-ui";
-import { findLinks, headingRenameEdits, renameEdits, textHeadings, textSection } from "./links";
+import { findLinks, headingRenameEdits, renameEdits, textHeadings, textSection, textTags } from "./links";
 
 /** Nome do `Y.Text` com o conteúdo, dentro do `Y.Doc` do documento. */
 export const TEXT_KEY = "text";
@@ -171,7 +171,7 @@ export default definePlugin({
     id: "text",
     name: "Nota",
     version: "0.1.0",
-    minApiVersion: "0.2.10",
+    minApiVersion: "0.2.11",
     description: "Notas de texto puro, sem formatação, como os .txt do Obsidian.",
     author: "MORPHÈA",
   },
@@ -199,6 +199,7 @@ export default definePlugin({
           links: findLinks(value)
             .filter((l) => l.name !== "")
             .map((l) => ({ name: l.name, ...(l.heading ? { heading: l.heading } : {}) })),
+          tags: textTags(value),
         };
       },
       renameLinks: (doc, { from, to }) => renameTextLinks(doc.getText(TEXT_KEY), from, to),

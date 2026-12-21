@@ -145,6 +145,23 @@ describe("apelidos no menu [[ (ADR-047)", () => {
   });
 });
 
+describe("tags no texto da Página (ADR-048)", () => {
+  it("o índice traz as #tags, fora de bloco de código", () => {
+    const editor = BlockNoteEditor.create({ schema: pageSchema });
+    const doc = new Y.Doc();
+    blocksToYXmlFragment(
+      editor,
+      [
+        { type: "paragraph", content: "Aula de #sql e #bd/joins" },
+        { type: "codeBlock", content: "#include <stdio.h>" },
+        { type: "heading", props: { level: 2 }, content: "Revisão #prova" },
+      ] as never,
+      doc.getXmlFragment(FRAGMENT_KEY),
+    );
+    expect(pageText(doc.getXmlFragment(FRAGMENT_KEY)).tags).toEqual(["sql", "bd/joins", "prova"]);
+  });
+});
+
 describe("menu [[", () => {
   const docs: DocumentSummary[] = [
     { id: "a", name: "Cálculo II", docType: "page", path: "" },

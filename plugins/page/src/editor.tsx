@@ -19,6 +19,7 @@ import { linkHosts } from "./wikilink";
 import { WIKILINK_TYPE } from "./keys";
 import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
 import { siteOf } from "./providers";
+import { inlineTags } from "./inline-tags";
 import { typedLinks, webAddress } from "./typed-links";
 import type { pageSchema } from "./schema";
 
@@ -59,8 +60,14 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
           ? insertWebEmbed(instance as PageEditor, link.web, false)
           : insertEmbed(instance as PageEditor, { target: link.target, name: link.name, heading: link.heading }, false),
     });
+    // `#tag` no texto: destaque e clique abre a busca (ADR-048).
+    const tags = inlineTags((tag) => context.workspace.searchTag?.(tag));
     editor.registerExtension(extension);
-    return () => void editor.unregisterExtension("morphea-typed-links");
+    editor.registerExtension(tags);
+    return () => {
+      editor.unregisterExtension("morphea-typed-links");
+      editor.unregisterExtension("morphea-inline-tags");
+    };
   }, [editor, context]);
   // O nome do documento muda pelo título ou pelo Explorador: o rótulo do editor acompanha.
   useEffect(() => {

@@ -110,3 +110,14 @@ describe("apelidos no menu [[ da Nota (ADR-047)", () => {
     ]);
   });
 });
+
+describe("tags na Nota (ADR-048)", () => {
+  it("acha as #tags fora de código e a tag sob o cursor", async () => {
+    const { textTags, tagAt } = await import("../src/links");
+    const text = "Aula de #sql\n```\n#naoconta\n```\nrevisar #bd/joins";
+    expect(textTags(text)).toEqual(["sql", "bd/joins"]);
+    expect(tagAt(text, text.indexOf("#sql") + 2)).toBe("sql");
+    expect(tagAt(text, text.indexOf("#naoconta") + 2)).toBeUndefined();
+    expect(tagAt(text, 2)).toBeUndefined();
+  });
+});

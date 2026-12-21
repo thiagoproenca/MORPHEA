@@ -40,10 +40,18 @@ export function documentSummaries(tree: ResolvedTree): DocumentSummary[] {
  * propriedades moram na estrutura (ADR-030), então os apelidos também.
  */
 export function documentAliases(tree: ResolvedTree, id: NodeId): string[] {
+  return aliasesOf(documentProperties(tree, id));
+}
+
+/**
+ * Propriedades de um documento como o painel as mostra: na página de um
+ * projeto ou pasta, as da estrutura (ADR-030).
+ */
+export function documentProperties(tree: ResolvedTree, id: NodeId): TreeNode["properties"] {
   const node = tree.nodes.get(id);
-  if (!node) return [];
+  if (!node) return undefined;
   const parent = node.role === "note" ? (tree.parentOf.get(id) ?? null) : null;
-  return aliasesOf((parent ? tree.nodes.get(parent) : node)?.properties);
+  return (parent ? tree.nodes.get(parent) : node)?.properties;
 }
 
 function byCreation(a: TreeNode, b: TreeNode): number {

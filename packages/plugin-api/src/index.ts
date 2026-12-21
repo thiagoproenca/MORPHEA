@@ -12,6 +12,7 @@ export * as Y from "yjs";
 export { PLUGIN_API_VERSION, isApiCompatible, parseVersion } from "./version";
 export { checkManifest, isValidPluginId, ownsId, type PluginManifest, type PluginPermission } from "./manifest";
 export { Registry, RegistryError } from "./registry";
+export { findTags, normalizeTag, tagMatches, type FoundTag } from "./tags";
 export {
   formatKeybinding,
   keybindingFromEvent,

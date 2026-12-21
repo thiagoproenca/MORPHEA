@@ -137,6 +137,7 @@ export function isSystemProperty(name: string): name is SystemPropertyKey {
  */
 export const STANDARD_PROPERTIES = [
   { name: "aliases", type: "list", hint: "Outros nomes desta página: [[apelido]] também a abre" },
+  { name: "tags", type: "tags", hint: "Tags desta página: clique numa para ver as outras com ela (ADR-048)" },
 ] as const satisfies readonly { name: string; type: PropertyType; hint: string }[];
 
 /** Tipo fixo de uma propriedade padrão; `undefined` para as outras. */
@@ -149,6 +150,13 @@ export function aliasesOf(properties: Readonly<Record<string, PropertyValue>> | 
   const value = properties?.aliases;
   const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
   return list.map((a) => a.trim()).filter((a) => a !== "");
+}
+
+/** Tags da propriedade `tags`, sem o `#`; vazias saem (ADR-048). */
+export function propertyTags(properties: Readonly<Record<string, PropertyValue>> | undefined): string[] {
+  const value = properties?.tags;
+  const list = typeof value === "string" ? value.split(/[,\s]+/) : Array.isArray(value) ? value : [];
+  return list.map((t) => t.trim().replace(/^#+/, "")).filter((t) => t !== "");
 }
 
 /** Sem escolha gravada: as do sistema ficam ocultas, as outras no painel. */
