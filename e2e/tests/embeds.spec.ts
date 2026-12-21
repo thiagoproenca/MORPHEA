@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { createSpace, editor, newDocument, openDocument, tab, treeItem, waitSaved } from "./helpers";
+import { createSpace, editor, newDocument, openDocument, reopen, tab, treeItem, waitSaved } from "./helpers";
 
 /** M1 passo 9b: embeds `![[Nome]]` e `![[Nome#Título]]` (ADR-041). */
 
@@ -72,4 +72,34 @@ test("embeds de arquivo do Space, de documento que não existe e da própria pá
 
   await page.keyboard.type("![[Resum");
   await expect(page.getByRole("option", { name: /Embutir “Resumo”/ })).toHaveCount(0);
+});
+
+test("![[Nome]] e [[Nome]] digitados até fechar os colchetes viram embed e link, como no Obsidian", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await sqlPage(page);
+  await newDocument(page, "Resumo");
+  await openDocument(page, "Resumo");
+  await editor(page, "Resumo").click();
+
+  // Digitando o nome inteiro, sem escolher no menu.
+  await page.keyboard.type("![[sql#joins]]");
+  await expect(embed(page, "Resumo", "SQL › Joins")).toContainText("Use INNER JOIN para cruzar.");
+  await expect(editor(page, "Resumo")).not.toContainText("![[");
+
+  // No meio de uma frase: o link entra no lugar do texto e dá para continuar escrevendo.
+  await page.keyboard.type("ver [[SQL|a aula]] depois");
+  await expect(editor(page, "Resumo").getByRole("link", { name: "a aula" })).toBeVisible();
+  await expect(editor(page, "Resumo")).toContainText("ver a aula depois");
+
+  // Nome que ainda não existe: link pendente, que cria a página ao clicar.
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("[[Prova final]]");
+  const pending = editor(page, "Resumo").getByRole("link", { name: "Prova final" });
+  await expect(pending).toBeVisible();
+  await waitSaved(page);
+  await page.reload();
+  await reopen(page, "Faculdade");
+  await expect(embed(page, "Resumo", "SQL › Joins")).toBeVisible();
+  await expect(editor(page, "Resumo").getByRole("link", { name: "a aula" })).toBeVisible();
 });

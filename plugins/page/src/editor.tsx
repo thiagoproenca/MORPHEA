@@ -18,6 +18,7 @@ import { pageEditorOptions } from "./options";
 import { linkHosts } from "./wikilink";
 import { WIKILINK_TYPE } from "./keys";
 import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
+import { typedLinks } from "./typed-links";
 import type { pageSchema } from "./schema";
 
 type PageEditor = BlockNoteEditor<typeof pageSchema.blockSchema, typeof pageSchema.inlineContentSchema, typeof pageSchema.styleSchema>;
@@ -45,6 +46,19 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
   // O link é desenhado pelo BlockNote fora desta árvore: acha o app por aqui.
   linkHosts.set(editor, { workspace: context.workspace, node: context.node });
   useEffect(() => props.onEditor(editor), [editor, props]);
+  // `[[Nome]]` e `![[Nome]]` digitados até o fim viram link e embed, como no Obsidian.
+  // Registrado depois de criar: a opção `extensions` na criação atrapalha o editor.
+  useEffect(() => {
+    const extension = typedLinks({
+      documents: () => context.workspace.documents(),
+      self: () => context.node.id,
+      headingsOf: (id) => context.workspace.headingsOf?.(id) ?? [],
+      embed: (instance, link) =>
+        insertEmbed(instance as PageEditor, { target: link.target, name: link.name, heading: link.heading }, false),
+    });
+    editor.registerExtension(extension);
+    return () => void editor.unregisterExtension("morphea-typed-links");
+  }, [editor, context]);
   // O nome do documento muda pelo título ou pelo Explorador: o rótulo do editor acompanha.
   useEffect(() => {
     const label = () => {
@@ -189,11 +203,16 @@ function blockText(editor: PageEditor): string {
  * tinha isso, o bloco vira o embed; senão o embed vem logo depois. Depois dele,
  * uma linha vazia para continuar escrevendo.
  */
-function insertEmbed(editor: PageEditor, props: { target: string; name: string; heading: string }): void {
+export function insertEmbed(
+  editor: PageEditor,
+  props: { target: string; name: string; heading: string },
+  bang = true,
+): void {
   const block = editor.getTextCursorPosition().block;
   const content = Array.isArray(block.content) ? [...block.content] : [];
   const last = content.at(-1);
-  if (last && "text" in last && last.text.endsWith("!")) {
+  // Pelo menu, o "!" do "![[" ficou no texto; digitado até o fim, a regra já o tirou.
+  if (bang && last && "text" in last && last.text.endsWith("!")) {
     const text = last.text.slice(0, -1);
     if (text) content[content.length - 1] = { ...last, text };
     else content.pop();
