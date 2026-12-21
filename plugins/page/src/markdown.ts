@@ -29,11 +29,32 @@ function family(type: string): string {
   return type === "toggleListItem" ? "bulletListItem" : type;
 }
 
+/** Blocos cujo ID cabe no fim da própria linha. */
+const INLINE_ID_TYPES = new Set(["paragraph", "heading", "bulletListItem", "toggleListItem", "numberedListItem", "checkListItem", "quote"]);
+
+/** `[[#^id]]` desta página: os IDs dos blocos que ela aponta em si mesma. */
+function selfBlockRefs(node: Y.XmlFragment | Y.XmlElement): string[] {
+  const out: string[] = [];
+  for (const child of node.toArray() as XmlNode[]) {
+    if (!isElement(child)) continue;
+    if (child.nodeName === WIKILINK_TYPE || child.nodeName === EMBED_TYPE) {
+      const heading = String(child.getAttribute("heading") ?? "");
+      const target = child.getAttribute("target");
+      const name = child.getAttribute("name");
+      if (heading.startsWith("^") && !target && !name) out.push(heading.slice(1));
+    } else out.push(...selfBlockRefs(child));
+  }
+  return out;
+}
+
 /** Sem `linkText`, o alvo é o nome salvo no link. */
 const BY_NAME: ExportContext = { linkText: (link) => link.name };
 
 export function pageToMarkdown(fragment: Y.XmlFragment, context: ExportContext = BY_NAME): string {
-  const out = new Writer(context);
+  // Blocos apontados por `[[Nome#^id]]` levam ` ^id` (ADR-046): os de outros documentos e os desta.
+  const refs = new Set(context.blockRefs ?? []);
+  for (const id of selfBlockRefs(fragment)) refs.add(id);
+  const out = new Writer(context, refs);
   for (const node of fragment.toArray() as XmlNode[]) {
     if (isElement(node) && node.nodeName === "blockGroup") out.group(node, "");
   }
@@ -212,7 +233,10 @@ class Writer {
   /** Blocos já escritos; `tight` = colado ao anterior (itens da mesma lista). */
   private readonly parts: { text: string; tight: boolean }[] = [];
 
-  constructor(private readonly context: ExportContext) {}
+  constructor(
+    private readonly context: ExportContext,
+    private readonly blockRefs: ReadonlySet<string> = new Set(),
+  ) {}
 
   result(): string {
     let text = "";
@@ -242,12 +266,26 @@ class Writer {
       // Itens seguidos do mesmo tipo de lista ficam colados; outro tipo começa outra lista.
       const tight = LIST_TYPES.has(type) && (first ? underItem : family(type) === family(previous));
       first = false;
+      const before = this.parts.length;
       const marker = this.block(content, indent, tight, number);
+      const id = container.getAttribute("id");
+      if (typeof id === "string" && this.blockRefs.has(id) && this.parts.length > before) this.blockId(type, id, indent);
       previous = type;
       // Filhos de um item de lista ficam recuados sob ele; os de outros blocos
       // não têm como recuar sem virar código no Markdown, então seguem depois.
       if (nested) this.group(nested, marker === null ? indent : indent + " ".repeat(marker.length), marker !== null);
     }
+  }
+
+  /**
+   * ` ^id` no fim da linha, como o Obsidian lê (ADR-046). Código, tabela,
+   * mídia e embeds não têm uma linha de texto: o ID vai na linha de baixo.
+   */
+  private blockId(type: string, id: string, indent: string): void {
+    const last = this.parts[this.parts.length - 1];
+    if (!last) return;
+    if (INLINE_ID_TYPES.has(type)) this.parts[this.parts.length - 1] = { ...last, text: `${last.text} ^${id}` };
+    else this.parts.push({ text: `${indent}^${id}`, tight: false });
   }
 
   /** Escreve um bloco; para itens de lista, devolve o marcador (para recuar os filhos). */

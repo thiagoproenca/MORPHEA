@@ -38,6 +38,7 @@ export type {
   LinkRef,
   LinkRename,
   HeadingRename,
+  IndexedBlock,
   PropertyDefinition,
   ResolvedLink,
   SettingDefinition,

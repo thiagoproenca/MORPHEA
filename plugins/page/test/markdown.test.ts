@@ -254,3 +254,24 @@ describe("embeds externos no Markdown (ADR-042)", () => {
     expect(pageToMarkdown(web({ url: "javascript:alert(1)", mode: "embed" }), ctx)).toBe("");
   });
 });
+
+describe("blocos apontados por [[Nome#^id]] (ADR-046)", () => {
+  it("levam ^id no fim da linha; código e tabela, na linha de baixo; links para si mesmo também contam", async () => {
+    const doc = new Y.Doc();
+    await writeMarkdown(doc, "Primeiro parágrafo\n\n- item\n\n```\ncódigo\n```\n\nÚltimo");
+    const fragment = doc.getXmlFragment(FRAGMENT_KEY);
+    const ids: string[] = [];
+    for (const el of fragment.createTreeWalker((n) => n instanceof Y.XmlElement && n.nodeName === "blockContainer")) {
+      ids.push(String((el as Y.XmlElement).getAttribute("id")));
+    }
+    const [first, item, code, last] = ids as [string, string, string, string];
+    // Um link desta página para o último bloco: `[[#^id]]`.
+    const lastContainer = [...fragment.createTreeWalker((n) => n instanceof Y.XmlElement && n.getAttribute("id") === last)][0] as Y.XmlElement;
+    const p = lastContainer.get(0) as Y.XmlElement;
+    const link = new Y.XmlElement(WIKILINK_TYPE);
+    p.insert(p.length, [link]);
+    link.setAttribute("heading", `^${last}`);
+    const md = pageToMarkdown(fragment, { linkText: (l) => l.name, blockRefs: new Set([first, item, code]) });
+    expect(md).toBe(`Primeiro parágrafo ^${first}\n\n- item ^${item}\n\n\`\`\`\ncódigo\n\`\`\`\n\n^${code}\n\nÚltimo[[#^${last}]] ^${last}\n`);
+  });
+});

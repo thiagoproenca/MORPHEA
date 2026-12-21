@@ -1,5 +1,5 @@
 import { isLinkValue, type LinkValue, type NodeId, type ResolvedTree, type Unsubscribe } from "@morphea/core";
-import { Y, type IndexedContent, type LinkRef, type PluginHost } from "@morphea/plugin-api";
+import { Y, type IndexedBlock, type IndexedContent, type LinkRef, type PluginHost } from "@morphea/plugin-api";
 import type { SpaceSession } from "../session";
 import type { IndexCache } from "./index-cache";
 import { normalizeName, resolveLink } from "./links";
@@ -46,6 +46,8 @@ export class LinkIndex {
   private readonly names = new Map<NodeId, string>();
   /** Títulos de cada documento lido, para `[[Nome#Título]]` (API 0.2.5). */
   private readonly headings = new Map<NodeId, readonly string[]>();
+  /** Blocos de cada documento lido, para `[[Nome#^id]]` (ADR-046). */
+  private readonly blocks = new Map<NodeId, readonly IndexedBlock[]>();
   private renaming: Promise<void> = Promise.resolve();
   /** Avisado depois de atualizar os links de uma renomeação. */
   onRenamed: ((report: RenameReport) => void) | null = null;
@@ -132,6 +134,20 @@ export class LinkIndex {
         this.indexDoc(id, doc);
       }
     };
+  }
+
+  /** Blocos do documento, na ordem (ADR-046). */
+  blocksOf(id: NodeId): readonly IndexedBlock[] {
+    return this.blocks.get(id) ?? [];
+  }
+
+  /** IDs dos blocos apontados por links `[[Nome#^id]]` de algum documento, para a exportação. */
+  blockRefs(): Set<string> {
+    const out = new Set<string>();
+    for (const refs of this.entries.values()) {
+      for (const l of refs) if (l.heading?.startsWith("^")) out.add(l.heading.slice(1));
+    }
+    return out;
   }
 
   /** Títulos do documento, na ordem (API 0.2.5). */
@@ -221,9 +237,11 @@ export class LinkIndex {
 
   /** Usa o conteúdo lido (do documento ou do cache): busca, títulos e links. */
   private apply(id: NodeId, content: IndexedContent): IndexedContent {
-    this.emitContent(id, content);
+    // Primeiro guarda, depois avisa: quem ouve (links mostrando títulos e blocos) lê o novo.
     this.headings.set(id, content.headings ?? []);
+    this.blocks.set(id, content.blocks ?? []);
     this.rememberHeadings(id, content);
+    this.emitContent(id, content);
     const links = content.links ?? [];
     if (sameLinks(this.entries.get(id), links)) {
       if (!this.entries.has(id)) this.entries.set(id, links);
@@ -372,6 +390,8 @@ export class LinkIndex {
         this.names.delete(id);
         this.cache?.delete(id);
         this.headingTexts.delete(id);
+        this.headings.delete(id);
+        this.blocks.delete(id);
         this.emitContent(id, null);
         continue;
       }

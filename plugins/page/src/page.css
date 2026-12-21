@@ -385,3 +385,19 @@
 .mo-web-empty {
   color: var(--mo-text-faint);
 }
+
+/* Bloco aberto por um link [[Nome#^id]] (ADR-046): destaque que some, como no Obsidian. */
+.mo-page .mo-block-flash > .bn-block > .bn-block-content,
+.mo-page .mo-block-flash > .bn-block-content {
+  animation: mo-block-flash 1.6s ease-out;
+  border-radius: 4px;
+}
+@keyframes mo-block-flash {
+  0%,
+  30% {
+    background-color: color-mix(in srgb, var(--mo-accent, #7c5cff) 22%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}

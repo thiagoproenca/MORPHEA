@@ -171,7 +171,7 @@ export default definePlugin({
     id: "text",
     name: "Nota",
     version: "0.1.0",
-    minApiVersion: "0.2.8",
+    minApiVersion: "0.2.9",
     description: "Notas de texto puro, sem formatação, como os .txt do Obsidian.",
     author: "MORPHÈA",
   },

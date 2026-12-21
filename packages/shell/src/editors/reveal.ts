@@ -21,7 +21,11 @@ export async function revealHeading(services: WorkbenchServices, docId: string, 
         return false;
       }
       if (entry.instance.reveal(heading)) return true;
-      services.ui.toast(`Não há o título “${heading}” em “${name}”`, "error");
+      // `^id`: um bloco (ADR-046), que pode ter sido apagado.
+      services.ui.toast(
+        heading.startsWith("^") ? `O bloco não existe mais em “${name}”` : `Não há o título “${heading}” em “${name}”`,
+        "error",
+      );
       return false;
     }
     if (Date.now() - started > WAIT_MS) return false;

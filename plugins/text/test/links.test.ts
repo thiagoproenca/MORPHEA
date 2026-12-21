@@ -68,6 +68,15 @@ describe("links para títulos (API 0.2.5)", () => {
     expect(textLinkChoices(docs, "aula#sub", "self", headings).map((c) => c.insert)).toEqual(["[[Aula 1#Subconsultas]]"]);
     expect(textLinkChoices(docs, "#re", "self", headings).map((c) => c.insert)).toEqual(["[[#Revisão]]"]);
   });
+
+  it("menu: #^ depois do nome lista os blocos da Página, buscando pelo texto (ADR-046)", async () => {
+    const { textLinkChoices } = await import("../src/link-ui");
+    const docs = [{ id: "a1", name: "Aula 1", docType: "page", path: "" }];
+    const blocks = (id: string) => (id === "a1" ? [{ id: "b1", text: "Joins internos" }, { id: "b2", text: "Normalização" }] : []);
+    const choices = textLinkChoices(docs, "aula#^normaliza", "self", () => [], blocks);
+    expect(choices.map((c) => [c.label, c.insert])).toEqual([["Aula 1 › “Normalização”", "[[Aula 1#^b2]]"]]);
+    expect(findLinks("ver [[Aula 1#^b2]]")[0]).toMatchObject({ name: "Aula 1", heading: "^b2" });
+  });
 });
 
 describe("seção da Nota (ADR-041)", () => {

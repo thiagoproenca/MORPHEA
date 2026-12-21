@@ -1,8 +1,14 @@
-import type { DocumentSummary } from "@morphea/plugin-api";
+import type { DocumentSummary, IndexedBlock } from "@morphea/plugin-api";
 
 /** Sem acentos e sem diferença de maiúsculas, para buscar "calculo" e achar "Cálculo". */
 export function fold(text: string): string {
   return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
+}
+
+/** Começo de um texto longo, para caber numa linha de menu ou num link. */
+export function shorten(text: string, max = 48): string {
+  const t = text.replace(/…$/, "");
+  return t.length > max ? `${t.slice(0, max).trimEnd()}…` : text;
 }
 
 export interface LinkChoice {
@@ -13,8 +19,10 @@ export interface LinkChoice {
   readonly docType?: string;
   /** Texto escolhido com `|`, mostrado no lugar do nome. */
   readonly alias?: string;
-  /** Título dentro do documento, escolhido depois de `#` (API 0.2.5). */
+  /** Título dentro do documento, escolhido depois de `#` (API 0.2.5); `^id` para um bloco (ADR-046). */
   readonly heading?: string;
+  /** Começo do texto do bloco escolhido depois de `#^`. */
+  readonly blockText?: string;
 }
 
 export const MAX_LINK_CHOICES = 8;
@@ -29,6 +37,7 @@ export function linkChoices(
   rawQuery: string,
   self: string,
   headingsOf?: (id: string) => readonly string[],
+  blocksOf?: (id: string) => readonly IndexedBlock[],
 ): LinkChoice[] {
   // Quem digita "[[Nome]]" inteiro não quer os colchetes no nome; depois do
   // "|" vem o texto a mostrar, como no Obsidian.
@@ -36,6 +45,10 @@ export function linkChoices(
   const alias = rest.join("|").trim();
   // "Nome#Tít": os títulos daquele documento; "#Tít", os deste (como no Obsidian).
   const hashAt = rawName.indexOf("#");
+  // "Nome#^texto": os blocos daquele documento, buscando pelo texto (ADR-046).
+  if (hashAt >= 0 && blocksOf && rawName.slice(hashAt + 1).trimStart().startsWith("^")) {
+    return blockChoices(documents, rawName, hashAt, self, alias, blocksOf);
+  }
   if (hashAt >= 0 && headingsOf) return headingChoices(documents, rawName, hashAt, self, alias, headingsOf);
   const query = rawName.trim();
   const q = fold(query);
@@ -54,6 +67,40 @@ export function linkChoices(
   const exact = scored.some((s) => s.rank === 0);
   if (query !== "" && !exact) choices.push({ target: "", name: query, path: "", ...(alias ? { alias } : {}) });
   return choices;
+}
+
+/** O documento antes do `#`: pelo nome exato, ou o primeiro que começa com ele. Vazio = este. */
+function docBefore(documents: readonly DocumentSummary[], rawName: string, hashAt: number): DocumentSummary | null | undefined {
+  const docPart = rawName.slice(0, hashAt).trim();
+  if (docPart === "") return null;
+  const q = fold(docPart);
+  return documents.find((d) => fold(d.name) === q) ?? documents.find((d) => fold(d.name).startsWith(q));
+}
+
+function blockChoices(
+  documents: readonly DocumentSummary[],
+  rawName: string,
+  hashAt: number,
+  self: string,
+  alias: string,
+  blocksOf: (id: string) => readonly IndexedBlock[],
+): LinkChoice[] {
+  const doc = docBefore(documents, rawName, hashAt);
+  if (doc === undefined) return [];
+  const wanted = fold(rawName.slice(hashAt + 1).trimStart().slice(1));
+  const other = doc !== null && doc.id !== self;
+  return blocksOf(doc?.id ?? self)
+    .filter((b) => fold(b.text).includes(wanted))
+    .slice(0, MAX_LINK_CHOICES)
+    .map((b) => ({
+      // Bloco do próprio documento: sem alvo nem nome, como `[[#^id]]`.
+      target: other ? doc.id : "",
+      name: other ? doc.name : "",
+      path: doc?.path ?? "",
+      heading: `^${b.id}`,
+      blockText: b.text,
+      ...(alias ? { alias } : {}),
+    }));
 }
 
 function headingChoices(

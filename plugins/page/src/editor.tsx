@@ -13,7 +13,7 @@ import type { EditorContext, EditorInstance } from "@morphea/plugin-api";
 import { useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import "./page.css";
-import { fold, linkChoices } from "./link-menu";
+import { fold, linkChoices, shorten } from "./link-menu";
 import { pageEditorOptions } from "./options";
 import { linkHosts } from "./wikilink";
 import { WIKILINK_TYPE } from "./keys";
@@ -58,38 +58,49 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
   const linkItems = async (query: string): Promise<DefaultReactSuggestionItem[]> => {
     // "![[" é embed (ADR-041): o menu é o mesmo, o "!" antes do "[[" decide.
     const embed = blockText(editor).includes(`![[${query}`);
-    return linkChoices(context.workspace.documents(), query, context.node.id, (id) => context.workspace.headingsOf?.(id) ?? []).map(
-      (choice) => {
-        const what = choice.heading ? `${choice.name ? `${choice.name} › ` : ""}${choice.heading}` : choice.name;
-        return {
-          title: embed
-            ? `Embutir “${what}”`
-            : choice.heading
-              ? `${what}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`
-              : `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
-          subtext: choice.heading
+    const choices = linkChoices(
+      context.workspace.documents(),
+      query,
+      context.node.id,
+      (id) => context.workspace.headingsOf?.(id) ?? [],
+      (id) => context.workspace.blocksOf?.(id) ?? [],
+    );
+    // Embutir um bloco sozinho não existe (ADR-046): só documentos e títulos.
+    return (embed ? choices.filter((c) => !c.blockText) : choices).map((choice) => {
+      const inside = choice.blockText ? `“${shorten(choice.blockText)}”` : choice.heading;
+      const what = inside ? `${choice.name ? `${choice.name} › ` : ""}${inside}` : choice.name;
+      return {
+        title: embed
+          ? `Embutir “${what}”`
+          : inside
+            ? `${what}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`
+            : `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
+        subtext: choice.blockText
+          ? choice.name
+            ? "Bloco"
+            : "Bloco desta página"
+          : choice.heading
             ? choice.name
               ? "Título"
               : "Título desta página"
             : choice.target
               ? choice.path || "Raiz do Space"
               : "Ainda não existe: a página é criada ao clicar no link",
-          onItemClick: () => {
-            if (embed) {
-              insertEmbed(editor, { target: choice.target, name: choice.name, heading: choice.heading ?? "" });
-              return;
-            }
-            editor.insertInlineContent([
-              {
-                type: WIKILINK_TYPE,
-                props: { target: choice.target, name: choice.name, alias: choice.alias ?? "", heading: choice.heading ?? "" },
-              },
-              " ",
-            ]);
-          },
-        };
-      },
-    );
+        onItemClick: () => {
+          if (embed) {
+            insertEmbed(editor, { target: choice.target, name: choice.name, heading: choice.heading ?? "" });
+            return;
+          }
+          editor.insertInlineContent([
+            {
+              type: WIKILINK_TYPE,
+              props: { target: choice.target, name: choice.name, alias: choice.alias ?? "", heading: choice.heading ?? "" },
+            },
+            " ",
+          ]);
+        },
+      };
+    });
   };
   return (
     <BlockNoteView editor={editor} theme={scheme} editable={!context.readOnly} slashMenu={false}>
@@ -128,8 +139,12 @@ export function mountPageEditor(container: HTMLElement, context: EditorContext):
   };
 }
 
-/** Vai até o título: cursor no fim dele e a linha no topo da tela (API 0.2.5). */
+/**
+ * Vai até o título: cursor no fim dele e a linha no topo da tela (API 0.2.5).
+ * Com `^id`, vai até o bloco, no meio da tela, e o destaca por um instante (ADR-046).
+ */
 function revealHeading(editor: PageEditor, heading: string): boolean {
+  if (heading.startsWith("^")) return revealBlock(editor, heading.slice(1));
   const wanted = fold(heading);
   let found: string | null = null;
   editor.forEachBlock((block) => {
@@ -145,6 +160,21 @@ function revealHeading(editor: PageEditor, heading: string): boolean {
   editor.setTextCursorPosition(found, "end");
   editor.focus();
   editor.domElement?.querySelector(`[data-id="${CSS.escape(found)}"]`)?.scrollIntoView({ block: "start" });
+  return true;
+}
+
+function revealBlock(editor: PageEditor, id: string): boolean {
+  if (!editor.getBlock(id)) return false;
+  editor.setTextCursorPosition(id, "end");
+  editor.focus();
+  const element = editor.domElement?.querySelector(`[data-id="${CSS.escape(id)}"]`);
+  element?.scrollIntoView({ block: "center" });
+  if (element instanceof HTMLElement) {
+    element.classList.remove("mo-block-flash");
+    void element.offsetWidth; // recomeça a animação
+    element.classList.add("mo-block-flash");
+    setTimeout(() => element.classList.remove("mo-block-flash"), 1600);
+  }
   return true;
 }
 

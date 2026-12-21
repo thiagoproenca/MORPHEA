@@ -11,7 +11,7 @@ export async function exportSpaceToFile(services: WorkbenchServices): Promise<vo
   try {
     // O que está sendo digitado entra na exportação.
     await session.flush();
-    const result = await exportSpace(session, host);
+    const result = await exportSpace(session, host, services.links.blockRefs());
     const saved = await services.saveFile(result.fileName, result.zip, "application/zip");
     if (!saved) return;
     const count = `${result.documents} ${result.documents === 1 ? "documento exportado" : "documentos exportados"}`;

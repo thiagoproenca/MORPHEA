@@ -1,4 +1,4 @@
-import type { DocumentSummary, EditorContext } from "@morphea/plugin-api";
+import type { DocumentSummary, EditorContext, IndexedBlock } from "@morphea/plugin-api";
 import { linkAt, openLinkQuery } from "./links";
 
 const MAX_CHOICES = 8;
@@ -21,6 +21,7 @@ export function textLinkChoices(
   query: string,
   self: string,
   headingsOf: (id: string) => readonly string[] = () => [],
+  blocksOf: (id: string) => readonly IndexedBlock[] = () => [],
 ): LinkChoice[] {
   // "Nome#Tít": títulos daquele documento; "#Tít": desta Nota (API 0.2.5).
   const hash = query.indexOf("#");
@@ -33,6 +34,22 @@ export function textLinkChoices(
         : (documents.find((d) => fold(d.name) === docPart) ?? documents.find((d) => fold(d.name).startsWith(docPart)));
     if (docPart !== "" && !target) return [];
     const here = !target || target.id === self;
+    // "Nome#^texto": blocos de uma Página, pelo texto (ADR-046). A Nota não tem blocos com ID.
+    const after = query.slice(hash + 1).trimStart();
+    if (after.startsWith("^")) {
+      const words = fold(after.slice(1));
+      return blocksOf(target?.id ?? self)
+        .filter((b) => fold(b.text).includes(words))
+        .slice(0, MAX_CHOICES)
+        .map((b) => {
+          const text = b.text.length > 48 ? `${b.text.slice(0, 48).trimEnd()}…` : b.text;
+          return {
+            label: here ? `“${text}”` : `${target.name} › “${text}”`,
+            detail: "Bloco",
+            insert: `[[${here ? "" : target.name}#^${b.id}]]`,
+          };
+        });
+    }
     return headingsOf(target?.id ?? self)
       .filter((h) => fold(h).includes(wanted))
       .slice(0, MAX_CHOICES)
@@ -230,7 +247,13 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
     if (area.readOnly || area.selectionStart !== area.selectionEnd) return closeMenu();
     open = openLinkQuery(area.value, area.selectionStart);
     if (!open) return closeMenu();
-    choices = textLinkChoices(workspace.documents(), open.query, node.id, (id) => workspace.headingsOf?.(id) ?? []);
+    choices = textLinkChoices(
+      workspace.documents(),
+      open.query,
+      node.id,
+      (id) => workspace.headingsOf?.(id) ?? [],
+      (id) => workspace.blocksOf?.(id) ?? [],
+    );
     if (choices.length === 0) return closeMenu();
     active = Math.min(active, choices.length - 1);
     renderMenu();
