@@ -1,16 +1,28 @@
-import { MemoryTreeStore, SpaceTree, type NodeId } from "@morphea/core";
+import { MemoryTreeStore, propertyTags, SpaceTree, type NodeId } from "@morphea/core";
 import type { IndexedContent } from "@morphea/plugin-api";
 import { describe, expect, it } from "vitest";
 import type { LinkIndex } from "../src/knowledge/link-index";
-import { findMarks, queryTerms, SearchIndex, snippetsFor } from "../src/knowledge/search-index";
+import { findMarks, queryTerms, SearchIndex, snippetsFor, splitQuery } from "../src/knowledge/search-index";
 
 function setup() {
   let n = 0;
   const tree = new SpaceTree(new MemoryTreeStore(), { newId: () => `n${++n}` });
   let emit: (id: NodeId, content: IndexedContent | null) => void = () => undefined;
-  const links = { onContent: (l: typeof emit) => ((emit = l), () => undefined) } as unknown as LinkIndex;
+  const tags = new Map<NodeId, readonly string[]>();
+  const links = {
+    onContent: (l: typeof emit) => ((emit = l), () => undefined),
+    // Como o índice de links: as do texto e as da propriedade `tags`.
+    tagsOf: (id: NodeId) => [...propertyTags(tree.get(id)?.properties), ...(tags.get(id) ?? [])],
+  } as unknown as LinkIndex;
   const search = new SearchIndex(tree, links);
-  return { tree, search, content: (id: NodeId, c: IndexedContent | null) => emit(id, c) };
+  return {
+    tree,
+    search,
+    content: (id: NodeId, c: IndexedContent | null) => {
+      tags.set(id, c?.tags ?? []);
+      emit(id, c);
+    },
+  };
 }
 
 describe("termos e destaques", () => {
@@ -85,5 +97,27 @@ describe("SearchIndex", () => {
     const { tree, search } = setup();
     tree.createDocument({ name: "Agenda da semana", docType: "page" });
     expect(search.search("agenda")).toHaveLength(1);
+  });
+});
+
+describe("busca por tag (ADR-048)", () => {
+  it("tag:nome e #nome filtram pela tag do texto ou da propriedade, inclusive as de dentro", () => {
+    const { tree, search, content } = setup();
+    const a = tree.createDocument({ name: "Aula 1", docType: "page" });
+    const b = tree.createDocument({ name: "Aula 2", docType: "page" });
+    const c = tree.createDocument({ name: "Lista", docType: "page" });
+    content(a.id, { text: "Joins e #bd/sql", tags: ["bd/sql"] });
+    content(b.id, { text: "Normalização" });
+    content(c.id, { text: "Exercícios de joins" });
+    tree.setProperty(b.id, "tags", ["BD"]);
+
+    expect(splitQuery("tag:bd joins #prova")).toEqual({ tags: ["bd", "prova"], text: " joins " });
+    expect(search.search("tag:bd").map((h) => h.id)).toEqual([a.id, b.id]);
+    expect(search.search("#bd/sql").map((h) => h.id)).toEqual([a.id]);
+    // Tag e palavra juntas: as duas precisam bater.
+    expect(search.search("#bd joins").map((h) => h.id)).toEqual([a.id]);
+    expect(search.search("tag:inexistente")).toEqual([]);
+    // Só tag: o trecho mostra onde ela está escrita.
+    expect(search.search("tag:bd")[0]?.snippets[0]?.text).toBe("Joins e #bd/sql");
   });
 });

@@ -50,7 +50,7 @@ describe("pageText: lê a Página direto do Yjs", () => {
   });
 
   it("Página vazia não tem texto", () => {
-    expect(pageText(new Y.Doc().getXmlFragment(FRAGMENT_KEY))).toEqual({ lines: [], headings: [], headingIds: [], blocks: [], links: [] });
+    expect(pageText(new Y.Doc().getXmlFragment(FRAGMENT_KEY))).toEqual({ lines: [], headings: [], headingIds: [], blocks: [], tags: [], links: [] });
   });
 
   it("o menu de blocos oferece imagem, vídeo, áudio e arquivo (ADR-040)", () => {

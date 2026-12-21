@@ -1,8 +1,15 @@
-import { isLinkValue, type LinkValue, type NodeId, type ResolvedTree, type Unsubscribe } from "@morphea/core";
-import { Y, type IndexedBlock, type IndexedContent, type LinkRef, type PluginHost } from "@morphea/plugin-api";
+import { isLinkValue, propertyTags, type LinkValue, type NodeId, type ResolvedTree, type Unsubscribe } from "@morphea/core";
+import {
+  normalizeTag,
+  Y,
+  type IndexedBlock,
+  type IndexedContent,
+  type LinkRef,
+  type PluginHost,
+} from "@morphea/plugin-api";
 import type { SpaceSession } from "../session";
 import type { IndexCache } from "./index-cache";
-import { normalizeName, resolveLink } from "./links";
+import { documentProperties, normalizeName, resolveLink } from "./links";
 
 /** Quanto esperar depois da última edição para reler os links de um documento. */
 export const REINDEX_DELAY = 400;
@@ -48,6 +55,8 @@ export class LinkIndex {
   private readonly headings = new Map<NodeId, readonly string[]>();
   /** Blocos de cada documento lido, para `[[Nome#^id]]` (ADR-046). */
   private readonly blocks = new Map<NodeId, readonly IndexedBlock[]>();
+  /** `#tags` escritas no texto de cada documento (ADR-048). */
+  private readonly inlineTags = new Map<NodeId, readonly string[]>();
   private renaming: Promise<void> = Promise.resolve();
   /** Avisado depois de atualizar os links de uma renomeação. */
   onRenamed: ((report: RenameReport) => void) | null = null;
@@ -139,6 +148,38 @@ export class LinkIndex {
   /** Blocos do documento, na ordem (ADR-046). */
   blocksOf(id: NodeId): readonly IndexedBlock[] {
     return this.blocks.get(id) ?? [];
+  }
+
+  /**
+   * Tags de um documento (ADR-048): as escritas no texto e as da propriedade
+   * `tags` (na página de um projeto ou pasta, as da estrutura), sem repetir.
+   */
+  tagsOf(id: NodeId): string[] {
+    const out = new Map<string, string>();
+    const props = propertyTags(documentProperties(this.session.tree.resolved(), id));
+    for (const tag of [...props, ...(this.inlineTags.get(id) ?? [])]) {
+      const key = normalizeTag(tag);
+      if (key && !out.has(key)) out.set(key, tag);
+    }
+    return [...out.values()];
+  }
+
+  /** Tags em uso nos documentos fora da lixeira, da mais usada para a menos (ADR-048). */
+  allTags(): string[] {
+    const tree = this.session.tree.resolved();
+    const counts = new Map<string, { tag: string; count: number }>();
+    for (const node of tree.nodes.values()) {
+      if (node.kind !== "document" || tree.trashed.has(node.id)) continue;
+      for (const tag of this.tagsOf(node.id)) {
+        const key = normalizeTag(tag);
+        const seen = counts.get(key);
+        if (seen) seen.count++;
+        else counts.set(key, { tag, count: 1 });
+      }
+    }
+    return [...counts.values()]
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag, "pt-BR"))
+      .map((t) => t.tag);
   }
 
   /** IDs dos blocos apontados por links `[[Nome#^id]]` de algum documento, para a exportação. */
@@ -240,6 +281,7 @@ export class LinkIndex {
     // Primeiro guarda, depois avisa: quem ouve (links mostrando títulos e blocos) lê o novo.
     this.headings.set(id, content.headings ?? []);
     this.blocks.set(id, content.blocks ?? []);
+    this.inlineTags.set(id, content.tags ?? []);
     this.rememberHeadings(id, content);
     this.emitContent(id, content);
     const links = content.links ?? [];
@@ -392,6 +434,7 @@ export class LinkIndex {
         this.headingTexts.delete(id);
         this.headings.delete(id);
         this.blocks.delete(id);
+        this.inlineTags.delete(id);
         this.emitContent(id, null);
         continue;
       }

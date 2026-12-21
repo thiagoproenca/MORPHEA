@@ -111,3 +111,43 @@ test("o índice fica em cache fora do Space e acompanha as edições entre abert
   await box.fill("fotossintese");
   await expect(page.getByRole("list", { name: "Resultados da busca" }).getByRole("button")).toHaveCount(0);
 });
+
+test("tags: #tag no texto e a propriedade tags marcam o documento; clicar numa tag busca por ela (ADR-048)", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await newDocument(page, "Aula 1");
+  await openDocument(page, "Aula 1");
+  await editor(page, "Aula 1").click();
+  await page.keyboard.type("Joins e #sql/joins no texto, e código abaixo");
+  await waitSaved(page);
+  const pill = editor(page, "Aula 1").locator(".mo-tag", { hasText: "#sql/joins" });
+  await expect(pill).toBeVisible();
+
+  // A propriedade tags sugere as tags já escritas no Space.
+  await newDocument(page, "Aula 2");
+  await openDocument(page, "Aula 2");
+  await page.getByRole("button", { name: /Adicionar propriedade/ }).first().click();
+  await page.getByLabel("Nome da nova propriedade").fill("tags");
+  await page.getByLabel("Nome da nova propriedade").press("Enter");
+  await expect(page.locator("datalist option[value='sql/joins']")).toHaveCount(1);
+  const tags = page.getByLabel("Adicionar em “tags”");
+  await tags.fill("SQL");
+  await tags.press("Enter");
+  await waitSaved(page);
+
+  // Clicar na tag do texto abre a busca por ela, com as tags de dentro.
+  await openDocument(page, "Aula 1");
+  await editor(page, "Aula 1").locator(".mo-tag").click();
+  const box = page.getByRole("searchbox", { name: "Buscar no Space" });
+  await expect(box).toHaveValue("tag:sql/joins");
+  await expect(page.getByRole("status").filter({ hasText: "1 documento" })).toBeVisible();
+  await box.fill("#sql");
+  await expect(page.getByRole("status").filter({ hasText: "2 documentos" })).toBeVisible();
+
+  // Clicar na tag da propriedade também busca.
+  await page.getByRole("button", { name: "Explorador" }).click();
+  await openDocument(page, "Aula 2");
+  await page.getByRole("button", { name: "#SQL" }).click();
+  await expect(box).toHaveValue("tag:SQL");
+  await expect(page.getByRole("status").filter({ hasText: "2 documentos" })).toBeVisible();
+});

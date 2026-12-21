@@ -401,3 +401,15 @@
     background-color: transparent;
   }
 }
+
+/* #tag escrita no texto (ADR-048): como no Obsidian, uma pílula que abre a busca. */
+.mo-page .mo-tag {
+  color: var(--mo-accent);
+  background: color-mix(in srgb, var(--mo-accent) 12%, transparent);
+  border-radius: 999px;
+  padding: 0 0.3em;
+  cursor: pointer;
+}
+.mo-page .mo-tag:hover {
+  text-decoration: underline;
+}

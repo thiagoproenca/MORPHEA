@@ -1,5 +1,5 @@
 import type { DocumentSummary, EditorContext, IndexedBlock } from "@morphea/plugin-api";
-import { linkAt, openLinkQuery } from "./links";
+import { linkAt, openLinkQuery, tagAt } from "./links";
 
 const MAX_CHOICES = 8;
 
@@ -170,6 +170,16 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
 
   const showHint = () => {
     const link = area.selectionStart === area.selectionEnd ? linkAt(area.value, area.selectionStart) : undefined;
+    const tag =
+      !link && area.selectionStart === area.selectionEnd && workspace.searchTag
+        ? tagAt(area.value, area.selectionStart)
+        : undefined;
+    if (tag) {
+      hint.textContent = `Ver os documentos com #${tag} — ${MOD_CLICK} ou ${isMac ? "⌘" : "Ctrl"}+Enter`;
+      hint.dataset.status = "ok";
+      hint.style.display = "block";
+      return;
+    }
     if (!link) {
       hint.style.display = "none";
       return;
@@ -191,6 +201,12 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
   };
 
   const follow = (at: number): boolean => {
+    // `#tag` (ADR-048): abre a busca pelos documentos com ela.
+    const tag = tagAt(area.value, at);
+    if (tag) {
+      workspace.searchTag?.(tag);
+      return Boolean(workspace.searchTag);
+    }
     const link = linkAt(area.value, at);
     if (!link) return false;
     void workspace.followLink({ name: link.name, ...(link.heading ? { heading: link.heading } : {}) }, node);

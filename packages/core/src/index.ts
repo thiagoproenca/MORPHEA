@@ -18,6 +18,7 @@ export {
   SYSTEM_PROPERTIES,
   STANDARD_PROPERTIES,
   aliasesOf,
+  propertyTags,
   standardPropertyType,
   defaultVisibility,
   isSystemProperty,

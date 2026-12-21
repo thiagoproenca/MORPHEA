@@ -1,4 +1,4 @@
-import type { LinkRef } from "@morphea/plugin-api";
+import { findTags, type LinkRef } from "@morphea/plugin-api";
 
 /**
  * Um `[[Nome]]`, `[[Nome|texto]]`, `[[Nome#Título]]` ou `[[#Título]]` (um
@@ -36,6 +36,17 @@ export function linkAt(text: string, at: number): TextLink | undefined {
   return findLinks(text).find((l) => at >= l.start && at <= l.end);
 }
 
+/** A `#tag` sob a posição `at` (fora de bloco de código), ou `undefined` (ADR-048). */
+export function tagAt(text: string, at: number): string | undefined {
+  const lineStart = text.lastIndexOf("\n", at - 1) + 1;
+  const lineEnd = text.indexOf("\n", at);
+  const line = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd);
+  // Bloco de código: conta as cercas ``` antes desta linha.
+  const fences = text.slice(0, lineStart).split("\n").filter((l) => /^\s*(```|~~~)/.test(l)).length;
+  if (fences % 2 === 1) return undefined;
+  return findTags(line).find((t) => at - lineStart >= t.start && at - lineStart <= t.end)?.tag;
+}
+
 function sameName(a: string, b: string): boolean {
   const fold = (s: string) => s.normalize("NFC").trim().toLocaleLowerCase("pt-BR");
   return fold(a) === fold(b);
@@ -55,6 +66,20 @@ export function renameEdits(text: string, from: string, to: string): { start: nu
       insert: `[[${to}${l.heading ? `#${l.heading}` : ""}${l.alias ? `|${l.alias}` : ""}]]`,
     }))
     .reverse();
+}
+
+/** `#tags` da Nota, fora de blocos de código entre ``` (ADR-048). */
+export function textTags(text: string): string[] {
+  const out: string[] = [];
+  let code = false;
+  for (const line of text.split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      code = !code;
+      continue;
+    }
+    if (!code) for (const t of findTags(line)) out.push(t.tag);
+  }
+  return out;
 }
 
 /**

@@ -1,8 +1,18 @@
 import { isLinkValue, type NodeId, type ResolvedTree, type SpaceTree, type Unsubscribe } from "@morphea/core";
-import type { IndexedContent } from "@morphea/plugin-api";
+import { tagMatches, type IndexedContent } from "@morphea/plugin-api";
 import MiniSearch from "minisearch";
 import type { LinkIndex } from "./link-index";
-import { pathOf } from "./links";
+import { documentProperties, pathOf } from "./links";
+
+/** Separa `tag:nome` e `#nome` (ADR-048) das palavras da busca. */
+export function splitQuery(query: string): { tags: string[]; text: string } {
+  const tags: string[] = [];
+  const text = query.replace(/(^|\s)(?:tag:#?|#)([^\s#]+)/giu, (_, space: string, tag: string) => {
+    tags.push(tag);
+    return space;
+  });
+  return { tags, text };
+}
 
 /** Sem acentos e sem maiúsculas: "Cálculo" e "calculo" são o mesmo termo. */
 export function fold(text: string): string {
@@ -147,7 +157,7 @@ export class SearchIndex {
 
   constructor(
     private readonly tree: SpaceTree,
-    links: LinkIndex,
+    private readonly links: LinkIndex,
   ) {
     this.stops.push(
       links.onContent((id, content) => {
@@ -178,20 +188,41 @@ export class SearchIndex {
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Busca. `tag:nome` ou `#nome` filtram pela tag, também a de dentro
+   * (`tag:bd` acha `#bd/sql`), como no Obsidian (ADR-048); as outras palavras
+   * buscam no texto, e tudo precisa bater.
+   */
   search(query: string, limit = 50): SearchHit[] {
-    const terms = queryTerms(query);
-    if (terms.length === 0) return [];
+    const { tags, text } = splitQuery(query);
+    const terms = queryTerms(text);
+    if (terms.length === 0 && tags.length === 0) return [];
     const resolved = this.tree.resolved();
-    return this.index
-      .search(terms.join(" "))
+    const tagged = (id: NodeId) => {
+      const own = this.links.tagsOf(id);
+      return tags.every((wanted) => own.some((t) => tagMatches(t, wanted)));
+    };
+    const found: { id: NodeId; score: number }[] =
+      terms.length > 0
+        ? this.index
+            .search(terms.join(" "))
+            .map((r) => ({ id: r.id as NodeId, score: r.score }))
+            .filter((r) => tags.length === 0 || tagged(r.id))
+        : [...this.indexed.values()]
+            .filter((e) => tagged(e.id))
+            .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+            .map((e) => ({ id: e.id, score: 1 }));
+    // Só tag: o trecho mostrado é onde ela está escrita.
+    const shown = terms.length > 0 ? terms : tags.flatMap((t) => queryTerms(t));
+    return found
       .slice(0, limit)
       .map((r): SearchHit | null => {
-        const entry = this.indexed.get(r.id as NodeId);
-        const node = resolved.nodes.get(r.id as NodeId);
+        const entry = this.indexed.get(r.id);
+        const node = resolved.nodes.get(r.id);
         if (!entry || !node) return null;
         // Trechos do texto; se o termo só aparece em títulos ou propriedades, de lá.
-        let snippets = snippetsFor(entry.text, terms);
-        if (snippets.length === 0) snippets = snippetsFor(`${entry.headings}\n${entry.props}`, terms);
+        let snippets = snippetsFor(entry.text, shown);
+        if (snippets.length === 0) snippets = snippetsFor(`${entry.headings}\n${entry.props}`, shown);
         return {
           id: entry.id,
           name: entry.name,
@@ -199,7 +230,7 @@ export class SearchIndex {
           docType: node.docType ?? "",
           ...(node.icon ? { icon: node.icon } : {}),
           score: r.score,
-          nameMarks: findMarks(entry.name, terms),
+          nameMarks: findMarks(entry.name, shown),
           snippets,
         };
       })
@@ -244,7 +275,8 @@ export class SearchIndex {
       path: pathOf(tree, id),
       headings: (content?.headings ?? []).join("\n"),
       text: content?.text ?? "",
-      props: propertiesText(node.properties),
+      // Na página de um projeto ou pasta, as propriedades são as da estrutura (ADR-030).
+      props: propertiesText(documentProperties(tree, id)),
     };
   }
 }
