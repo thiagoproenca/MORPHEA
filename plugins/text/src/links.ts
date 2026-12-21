@@ -1,6 +1,9 @@
 import type { LinkRef } from "@morphea/plugin-api";
 
-/** Um `[[Nome]]` ou `[[Nome|texto]]` dentro do texto puro. */
+/**
+ * Um `[[Nome]]`, `[[Nome|texto]]`, `[[Nome#Título]]` ou `[[#Título]]` (um
+ * título desta Nota) dentro do texto puro.
+ */
 export interface TextLink extends LinkRef {
   /** Posição do primeiro `[` e logo depois do último `]`. */
   readonly start: number;
@@ -9,19 +12,21 @@ export interface TextLink extends LinkRef {
   readonly alias?: string;
 }
 
-// Sem quebra de linha nem colchetes dentro; "#" fica no nome até os links para
-// títulos existirem (ADR-028).
+// Sem quebra de linha nem colchetes dentro; o primeiro "#" separa o título (API 0.2.5).
 const LINK = /\[\[([^[\]|\n]+?)(?:\|([^[\]\n]*))?\]\]/g;
 
 /** Todos os wikilinks do texto, na ordem. */
 export function findLinks(text: string): TextLink[] {
   const out: TextLink[] = [];
   for (const m of text.matchAll(LINK)) {
-    const name = (m[1] ?? "").trim();
-    if (name === "") continue;
+    const raw = m[1] ?? "";
+    const hash = raw.indexOf("#");
+    const name = (hash >= 0 ? raw.slice(0, hash) : raw).trim();
+    const heading = hash >= 0 ? raw.slice(hash + 1).trim() : "";
+    if (name === "" && heading === "") continue;
     const start = m.index ?? 0;
     const alias = m[2]?.trim();
-    out.push({ name, start, end: start + m[0].length, ...(alias ? { alias } : {}) });
+    out.push({ name, start, end: start + m[0].length, ...(heading ? { heading } : {}), ...(alias ? { alias } : {}) });
   }
   return out;
 }
@@ -43,8 +48,12 @@ function sameName(a: string, b: string): boolean {
  */
 export function renameEdits(text: string, from: string, to: string): { start: number; end: number; insert: string }[] {
   return findLinks(text)
-    .filter((l) => sameName(l.name, from))
-    .map((l) => ({ start: l.start, end: l.end, insert: `[[${to}${l.alias ? `|${l.alias}` : ""}]]` }))
+    .filter((l) => l.name !== "" && sameName(l.name, from))
+    .map((l) => ({
+      start: l.start,
+      end: l.end,
+      insert: `[[${to}${l.heading ? `#${l.heading}` : ""}${l.alias ? `|${l.alias}` : ""}]]`,
+    }))
     .reverse();
 }
 
@@ -59,4 +68,21 @@ export function openLinkQuery(text: string, caret: number): { start: number; que
   const query = line.slice(at + 2);
   if (/[[\]]/.test(query)) return undefined;
   return { start: caret - line.length + at, query };
+}
+
+const HEADING = /^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/;
+
+/**
+ * Títulos da Nota: linhas que começam com `#`, como no `.md` em que ela vira
+ * na exportação (ADR-037). Com a posição do fim de cada um, para ir até ele.
+ */
+export function textHeadings(text: string): { text: string; end: number }[] {
+  const out: { text: string; end: number }[] = [];
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const m = HEADING.exec(line);
+    if (m?.[1]) out.push({ text: m[1].trim(), end: at + line.length });
+    at += line.length + 1;
+  }
+  return out;
 }

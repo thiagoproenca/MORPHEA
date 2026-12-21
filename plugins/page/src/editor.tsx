@@ -7,7 +7,7 @@ import type { EditorContext, EditorInstance } from "@morphea/plugin-api";
 import { useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import "./page.css";
-import { linkChoices } from "./link-menu";
+import { fold, linkChoices } from "./link-menu";
 import { pageEditorOptions } from "./options";
 import { linkHosts } from "./wikilink";
 import { WIKILINK_TYPE } from "./keys";
@@ -49,12 +49,23 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
   }, [editor, context]);
   const scheme = useScheme(document);
   const linkItems = async (query: string): Promise<DefaultReactSuggestionItem[]> =>
-    linkChoices(context.workspace.documents(), query, context.node.id).map((choice) => ({
-      title: `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
-      subtext: choice.target ? choice.path || "Raiz do Space" : "Ainda não existe: a página é criada ao clicar no link",
+    linkChoices(context.workspace.documents(), query, context.node.id, (id) => context.workspace.headingsOf?.(id) ?? []).map((choice) => ({
+      title: choice.heading
+        ? `${choice.name ? `${choice.name} › ` : ""}${choice.heading}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`
+        : `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
+      subtext: choice.heading
+        ? choice.name
+          ? "Título"
+          : "Título desta página"
+        : choice.target
+          ? choice.path || "Raiz do Space"
+          : "Ainda não existe: a página é criada ao clicar no link",
       onItemClick: () => {
         editor.insertInlineContent([
-          { type: WIKILINK_TYPE, props: { target: choice.target, name: choice.name, alias: choice.alias ?? "" } },
+          {
+            type: WIKILINK_TYPE,
+            props: { target: choice.target, name: choice.name, alias: choice.alias ?? "", heading: choice.heading ?? "" },
+          },
           " ",
         ]);
       },
@@ -79,6 +90,7 @@ export function mountPageEditor(container: HTMLElement, context: EditorContext):
   root.render(<Page context={context} onEditor={(e) => (editor = e)} />);
   return {
     focus: () => editor?.focus(),
+    reveal: (heading: string) => (editor ? revealHeading(editor, heading) : false),
     insertText: (text: string) => {
       if (!editor || context.readOnly) return;
       editor.focus();
@@ -92,4 +104,24 @@ export function mountPageEditor(container: HTMLElement, context: EditorContext):
       });
     },
   };
+}
+
+/** Vai até o título: cursor no fim dele e a linha no topo da tela (API 0.2.5). */
+function revealHeading(editor: PageEditor, heading: string): boolean {
+  const wanted = fold(heading);
+  let found: string | null = null;
+  editor.forEachBlock((block) => {
+    if (found) return false;
+    if (block.type !== "heading") return true;
+    const text = (Array.isArray(block.content) ? block.content : [])
+      .map((c) => ("text" in c ? c.text : c.type === WIKILINK_TYPE ? String((c.props as { name?: string }).name ?? "") : ""))
+      .join("");
+    if (fold(text) === wanted) found = block.id;
+    return !found;
+  });
+  if (!found) return false;
+  editor.setTextCursorPosition(found, "end");
+  editor.focus();
+  editor.domElement?.querySelector(`[data-id="${CSS.escape(found)}"]`)?.scrollIntoView({ block: "start" });
+  return true;
 }

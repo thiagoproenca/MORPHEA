@@ -130,9 +130,7 @@ class Inline {
 
   link(link: LinkRef, alias: string): void {
     this.closeTo(0);
-    const target = this.context.linkText(link);
-    const shown = alias || (target === link.name ? "" : link.name);
-    this.text += `[[${target}${shown ? `|${shown}` : ""}]]`;
+    this.text += wikilinkText(link, alias, this.context);
   }
 
   /** Quebra de linha dentro do bloco (Shift+Enter). */
@@ -159,6 +157,18 @@ class Inline {
   }
 }
 
+/**
+ * `[[alvo#Título|texto]]` como o Obsidian lê. O alvo é o que o app indica
+ * (nome ou caminho); quando é um caminho, o nome vai como texto visível.
+ * `[[#Título]]` aponta para um título do próprio documento.
+ */
+function wikilinkText(link: LinkRef, alias: string, context: ExportContext): string {
+  const here = !link.target && !link.name && !!link.heading;
+  const target = here ? "" : context.linkText(link);
+  const shown = alias || (here || target === link.name ? "" : link.name);
+  return `[[${target}${link.heading ? `#${link.heading}` : ""}${shown ? `|${shown}` : ""}]]`;
+}
+
 /** Texto de um bloco com as marcas, os links e as quebras de linha. */
 function inline(element: Y.XmlElement, context: ExportContext, indent: string, raw = false): string {
   const out = new Inline(context);
@@ -180,8 +190,13 @@ function inline(element: Y.XmlElement, context: ExportContext, indent: string, r
       const target = child.getAttribute("target");
       const name = String(child.getAttribute("name") ?? "");
       const alias = String(child.getAttribute("alias") ?? "");
-      const link: LinkRef = typeof target === "string" && target !== "" ? { target, name } : { name };
-      if (raw) plain += `[[${context.linkText(link)}${alias ? `|${alias}` : ""}]]`;
+      const heading = String(child.getAttribute("heading") ?? "");
+      const link: LinkRef = {
+        ...(typeof target === "string" && target !== "" ? { target } : {}),
+        name,
+        ...(heading ? { heading } : {}),
+      };
+      if (raw) plain += wikilinkText(link, alias, context);
       else out.link(link, alias);
     }
   }

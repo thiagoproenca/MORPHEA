@@ -2,6 +2,7 @@ import { definePlugin, type EditorContext, type EditorInstance } from "@morphea/
 import { pageToMarkdown } from "./markdown";
 import { pageText, renameLinks, retargetLinks } from "./content";
 import { FRAGMENT_KEY } from "./keys";
+import { fold } from "./link-menu";
 
 export { FRAGMENT_KEY } from "./keys";
 export { pageText, retargetLinks, type PageText } from "./content";
@@ -15,15 +16,29 @@ function mountLazily(container: HTMLElement, context: EditorContext): EditorInst
   let instance: EditorInstance | null = null;
   let disposed = false;
   let wantsFocus = false;
+  let wantsHeading: string | null = null;
   const loading = import("./editor").then(({ mountPageEditor }) => {
     if (disposed) return;
     instance = mountPageEditor(container, context);
     if (wantsFocus) instance.focus?.();
+    // O editor desenha no próximo quadro: o título só existe na tela depois.
+    if (wantsHeading !== null) {
+      const heading = wantsHeading;
+      requestAnimationFrame(() => instance?.reveal?.(heading));
+    }
   });
   return {
     focus: () => {
       if (instance) instance.focus?.();
       else wantsFocus = true;
+    },
+    reveal: (heading: string) => {
+      if (instance?.reveal) return instance.reveal(heading);
+      // Ainda carregando: confere no Yjs se o título existe e vai até ele depois.
+      const wanted = fold(heading);
+      if (!pageText(context.doc.getXmlFragment(FRAGMENT_KEY)).headings.some((h) => fold(h) === wanted)) return false;
+      wantsHeading = heading;
+      return true;
     },
     insertText: (text: string) => {
       if (instance) instance.insertText?.(text);
@@ -41,7 +56,7 @@ export default definePlugin({
     id: "page",
     name: "Página",
     version: "0.1.0",
-    minApiVersion: "0.2.3",
+    minApiVersion: "0.2.5",
     description: "Documentos em blocos, como no Notion: títulos, listas, tarefas, código, citações e tabelas.",
     author: "MORPHÈA",
   },

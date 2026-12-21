@@ -30,6 +30,8 @@ export class LinkIndex {
   private readonly entries = new Map<NodeId, readonly LinkRef[]>();
   /** Último nome conhecido de cada documento, para perceber renomeações. */
   private readonly names = new Map<NodeId, string>();
+  /** Títulos de cada documento lido, para `[[Nome#Título]]` (API 0.2.5). */
+  private readonly headings = new Map<NodeId, readonly string[]>();
   private renaming: Promise<void> = Promise.resolve();
   /** Avisado depois de atualizar os links de uma renomeação. */
   onRenamed: ((report: RenameReport) => void) | null = null;
@@ -103,6 +105,10 @@ export class LinkIndex {
   }
 
   /** true depois que todos os documentos foram lidos pela primeira vez. */
+  headingsOf(id: NodeId): readonly string[] {
+    return this.headings.get(id) ?? [];
+  }
+
   get ready(): boolean {
     return this.started;
   }
@@ -164,6 +170,7 @@ export class LinkIndex {
       // Um tipo que falha ao indexar não derruba o índice: fica sem conteúdo.
     }
     this.emitContent(id, content);
+    this.headings.set(id, content.headings ?? []);
     const links = content.links ?? [];
     if (sameLinks(this.entries.get(id), links)) {
       if (!this.entries.has(id)) this.entries.set(id, links);

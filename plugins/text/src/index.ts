@@ -1,7 +1,7 @@
 import { definePlugin, type EditorContext, type EditorInstance, type Y } from "@morphea/plugin-api";
 import { applyTextChange, BINDING_ORIGIN, transformIndex } from "./binding";
-import { attachLinkUi } from "./link-ui";
-import { findLinks, renameEdits } from "./links";
+import { attachLinkUi, caretPoint } from "./link-ui";
+import { findLinks, renameEdits, textHeadings } from "./links";
 
 /** Nome do `Y.Text` com o conteúdo, dentro do `Y.Doc` do documento. */
 export const TEXT_KEY = "text";
@@ -104,6 +104,21 @@ export function mountTextEditor(container: HTMLElement, context: EditorContext):
 
   return {
     focus: () => area.focus(),
+    // `[[Nota#Título]]`: cursor no fim da linha do título e ela no topo da tela.
+    reveal: (heading: string) => {
+      const wanted = foldTitle(heading);
+      const found = textHeadings(area.value).find((h) => foldTitle(h.text) === wanted);
+      if (!found) return false;
+      area.focus();
+      area.setSelectionRange(found.end, found.end);
+      const scroller = scrollParent(wrapper);
+      if (scroller) {
+        const caret = caretPoint(area, found.end);
+        const top = area.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+        scroller.scrollTop = Math.max(0, top + caret.top - 16);
+      }
+      return true;
+    },
     insertText: (value: string) => {
       if (area.readOnly) return;
       area.focus();
@@ -153,7 +168,7 @@ export default definePlugin({
     id: "text",
     name: "Nota",
     version: "0.1.0",
-    minApiVersion: "0.2.2",
+    minApiVersion: "0.2.5",
     description: "Notas de texto puro, sem formatação, como os .txt do Obsidian.",
     author: "MORPHÈA",
   },
@@ -173,9 +188,21 @@ export default definePlugin({
       index: (doc) => {
         const value = doc.getText(TEXT_KEY).toString();
         // Na Nota o link vale pelo nome: `[[Nome]]` não guarda ID (ADR-028).
-        return { text: value, links: findLinks(value).map((l) => ({ name: l.name })) };
+        return {
+          text: value,
+          headings: textHeadings(value).map((h) => h.text),
+          // `[[#Título]]` é desta Nota: não é link para outro documento.
+          links: findLinks(value)
+            .filter((l) => l.name !== "")
+            .map((l) => ({ name: l.name, ...(l.heading ? { heading: l.heading } : {}) })),
+        };
       },
       renameLinks: (doc, { from, to }) => renameTextLinks(doc.getText(TEXT_KEY), from, to),
     });
   },
 });
+
+/** Sem acento e sem maiúsculas, para achar o título de `[[Nota#Título]]`. */
+function foldTitle(text: string): string {
+  return text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("pt-BR").trim();
+}

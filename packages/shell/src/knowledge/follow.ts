@@ -1,5 +1,6 @@
 import { isLinkValue, TreeError, type NodeId, type TreeNode } from "@morphea/core";
 import type { LinkRef } from "@morphea/plugin-api";
+import { revealHeading } from "../editors/reveal";
 import { defaultDocumentType } from "../workbench/doc-types";
 import type { WorkbenchServices } from "../workbench/services";
 import type { LinkIndex } from "./link-index";
@@ -21,11 +22,17 @@ export async function followLink(
   from: TreeNode,
 ): Promise<string | null> {
   const { session, ui } = services;
+  // `[[#Título]]`: um título do próprio documento.
+  if (link.heading && !link.target && !link.name) {
+    void revealHeading(services, from.id, link.heading);
+    return from.id;
+  }
   const tree = session.tree.resolved();
   const resolved = resolveLink(tree, link);
 
   if (resolved.status === "ok" && resolved.id) {
     services.openDocument(resolved.id);
+    if (link.heading) void revealHeading(services, resolved.id, link.heading);
     return resolved.id;
   }
 
@@ -49,6 +56,7 @@ export async function followLink(
       const outer = restored[0];
       if (outer && outer.id !== trashedId) ui.toast(`“${outer.name}” também saiu da lixeira`);
       services.openDocument(trashedId);
+      if (link.heading) void revealHeading(services, trashedId, link.heading);
       return trashedId;
     } catch (error) {
       ui.toast(error instanceof TreeError ? error.message : "Não foi possível restaurar", "error");

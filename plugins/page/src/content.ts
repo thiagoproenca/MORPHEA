@@ -43,8 +43,9 @@ export function pageText(fragment: Y.XmlFragment): PageText {
       else if (isElement(child) && child.nodeName === WIKILINK_TYPE) {
         // O link faz parte da linha: o nome dele entra no texto da busca.
         const link = readLink(child);
-        links.push(link);
-        line += link.name;
+        // `[[#Título]]` é da própria página: não é link para outro documento.
+        if (link.target || link.name) links.push(link);
+        line += link.name || link.heading || "";
       } else visit(child);
     }
     const trimmed = line.trim();
@@ -59,8 +60,10 @@ export function pageText(fragment: Y.XmlFragment): PageText {
 function readLink(element: Y.XmlElement): LinkRef {
   const target = element.getAttribute("target");
   const name = element.getAttribute("name");
+  const heading = element.getAttribute("heading");
   const label = typeof name === "string" ? name : "";
-  return typeof target === "string" && target !== "" ? { target, name: label } : { name: label };
+  const extra = typeof heading === "string" && heading !== "" ? { heading } : {};
+  return typeof target === "string" && target !== "" ? { target, name: label, ...extra } : { name: label, ...extra };
 }
 
 /** Todos os wikilinks do fragmento, onde quer que estejam. */
