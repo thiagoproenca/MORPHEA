@@ -1,6 +1,7 @@
 import { createReactInlineContentSpec } from "@blocknote/react";
 import type { EditorContext, LinkRef, ResolvedLink, Workspace } from "@morphea/plugin-api";
 import { useCallback, useRef, useSyncExternalStore, type ReactElement } from "react";
+import { shorten } from "./link-menu";
 import { WIKILINK_TYPE } from "./keys";
 
 /** O que o link precisa do app: vem do editor aberto (cada Página registra o seu). */
@@ -14,17 +15,34 @@ export const linkHosts = new WeakMap<object, LinkHost>();
 
 const OFFLINE: ResolvedLink = { status: "missing", name: "" };
 
-function useResolved(host: LinkHost | undefined, link: LinkRef): ResolvedLink {
-  const cache = useRef<{ key: string; value: ResolvedLink } | null>(null);
+/** Situação do link e, para `[[Nome#^id]]`, o texto atual do bloco (`null` se ele sumiu). */
+interface Seen {
+  readonly resolved: ResolvedLink;
+  readonly block?: string | null;
+}
+
+function useResolved(host: LinkHost | undefined, link: LinkRef): Seen {
+  const cache = useRef<{ key: string; value: Seen } | null>(null);
   const subscribe = useCallback(
     (cb: () => void) => (host ? host.workspace.onDocumentsChange(cb) : () => undefined),
     [host],
   );
   // Mesmo objeto enquanto nada muda, senão o React entra em laço.
   return useSyncExternalStore(subscribe, () => {
-    const value = host ? host.workspace.resolveLink(link) : { ...OFFLINE, name: link.name };
-    const key = `${value.status}|${value.id ?? ""}|${value.name}`;
-    if (cache.current?.key !== key) cache.current = { key, value };
+    const here = !link.target && !link.name;
+    const resolved = here
+      ? ({ status: "ok", name: "" } as ResolvedLink)
+      : host
+        ? host.workspace.resolveLink(link)
+        : { ...OFFLINE, name: link.name };
+    let block: string | null | undefined;
+    if (link.heading?.startsWith("^")) {
+      const docId = here ? host?.node.id : resolved.id;
+      const id = link.heading.slice(1);
+      block = (docId && host?.workspace.blocksOf?.(docId).find((b) => b.id === id)?.text) ?? null;
+    }
+    const key = `${resolved.status}|${resolved.id ?? ""}|${resolved.name}|${block ?? (block === null ? "\u0000" : "")}`;
+    if (cache.current?.key !== key) cache.current = { key, value: { resolved, ...(block !== undefined ? { block } : {}) } };
     return cache.current.value;
   });
 }
@@ -54,13 +72,14 @@ export const wikilinkSpec = createReactInlineContentSpec(
       const link: LinkRef = { ...(target ? { target } : {}), name, ...(heading ? { heading } : {}) };
       // `[[#Título]]`: um título desta página, sempre existe enquanto ela existe.
       const here = !target && !name && heading !== "";
-      const found = useResolved(host, link);
-      const resolved: ResolvedLink = here ? { status: "ok", name: "" } : found;
+      const { resolved, block } = useResolved(host, link);
       const targetName = resolved.status === "ok" ? resolved.name : name || resolved.name;
-      const shown = here ? heading : heading ? `${targetName} › ${heading}` : targetName;
+      // `[[Nome#^id]]` (ADR-046): mostra o começo do texto atual do bloco.
+      const inside = block === undefined ? heading : block === null ? "bloco removido" : `“${shorten(block)}”`;
+      const shown = here ? inside : heading ? `${targetName} › ${inside}` : targetName;
       const label = alias || shown;
       const hint = here
-        ? `Ir para “${heading}”`
+        ? `Ir para ${block === undefined ? `“${heading}”` : "o bloco"}`
         : resolved.status === "ok"
           ? `Abrir “${shown}”`
           : resolved.status === "trashed"
@@ -76,7 +95,7 @@ export const wikilinkSpec = createReactInlineContentSpec(
       return (
         <span
           className="mo-wikilink"
-          data-status={resolved.status}
+          data-status={block === null ? "missing" : resolved.status}
           data-target={target || undefined}
           role="link"
           title={hint}

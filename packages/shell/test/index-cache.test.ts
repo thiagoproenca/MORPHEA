@@ -175,6 +175,26 @@ describe("Cache do índice (ADR-044)", () => {
     expect(cache.get(a.id, "outro", "page")).toBeUndefined();
   });
 
+  it("guarda e lê os títulos com identidade e os blocos (ADR-045, ADR-046)", async () => {
+    const file = new MemoryFile();
+    const cache = new IndexCache(file, "sig");
+    const content = {
+      text: "Joins\nNormalização",
+      headings: ["Joins"],
+      headingIds: ["b1"],
+      blocks: [
+        { id: "b1", text: "Joins" },
+        { id: "b2", text: "Normalização" },
+      ],
+      links: [{ target: "x", name: "X", heading: "^b9" }],
+    };
+    cache.set("d", "h", "page", content);
+    await cache.flush();
+    const again = new IndexCache(file, "sig");
+    await again.load();
+    expect(again.get("d", "h", "page")).toEqual(content);
+  });
+
   it("a assinatura muda com os plugins ativos e suas versões", async () => {
     const host = new PluginHost({ settings: new Settings(), workspace: {} as Workspace });
     const empty = indexSignature(host);

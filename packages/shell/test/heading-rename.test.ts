@@ -135,4 +135,15 @@ describe("Renomear um título atualiza os links (ADR-045)", () => {
     expect(headingsOfLinks(docOf(resumo.id))).toEqual(["Revisão"]);
     index.dispose();
   });
+
+  it("junta os blocos apontados por [[Nome#^id]], para a exportação (ADR-046)", async () => {
+    const { tree, session, host, docOf } = setup();
+    const sql = tree.createDocument({ name: "SQL", docType: "page" });
+    const resumo = tree.createDocument({ name: "Resumo", docType: "page" });
+    docOf(resumo.id).getArray("links").push([[sql.id, "SQL", "^b7"], [sql.id, "SQL", "Joins"]]);
+    const index = new LinkIndex(session, host);
+    await index.start();
+    expect([...index.blockRefs()]).toEqual(["b7"]);
+    index.dispose();
+  });
 });

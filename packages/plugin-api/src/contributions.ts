@@ -74,6 +74,9 @@ export interface LinkRef {
    * Título dentro do documento, como `[[Nome#Título]]` no Obsidian. Com
    * `name` vazio e sem `target`, é um título do próprio documento
    * (`[[#Título]]`). API 0.2.5.
+   *
+   * Começando com `^`, é um bloco e não um título: `[[Nome#^id]]`, como no
+   * Obsidian, com o ID do bloco (ADR-046). API 0.2.9.
    */
   readonly heading?: string;
 }
@@ -88,6 +91,11 @@ export interface IndexedContent {
    * renomear um título atualiza os links `[[Nome#Título]]` (ADR-045). API 0.2.8.
    */
   readonly headingIds?: readonly string[];
+  /**
+   * Blocos que um link `[[Nome#^id]]` pode apontar, na ordem, com o começo
+   * do texto de cada um, para o menu e para o link mostrar (ADR-046). API 0.2.9.
+   */
+  readonly blocks?: readonly IndexedBlock[];
   /** Wikilinks deste documento, na ordem em que aparecem (repetidos contam). API 0.2. */
   readonly links?: readonly LinkRef[];
 }
@@ -120,6 +128,13 @@ export interface ExportContext {
   attachment?(ref: string): string | null;
   /** Bytes de um anexo do Space, para exportar o arquivo como ele é. API 0.2.4. */
   readAttachment?(ref: string): Promise<Uint8Array | null>;
+  /**
+   * Blocos que algum documento do Space aponta (`[[Nome#^id]]`; os IDs não se
+   * repetem entre documentos): no Markdown, levam ` ^id` no fim, como o
+   * Obsidian pede (ADR-046). Links de um documento para ele mesmo ficam por
+   * conta do exportador. API 0.2.9.
+   */
+  readonly blockRefs?: ReadonlySet<string>;
 }
 
 /**
@@ -162,6 +177,7 @@ export interface EditorInstance extends Disposable {
   /**
    * Rola até o título e põe o cursor nele, para seguir `[[Nome#Título]]`.
    * Compara sem acento e sem maiúsculas. False se não houver esse título. API 0.2.5.
+   * Com `^id`, vai até o bloco e o destaca (ADR-046). API 0.2.9.
    */
   reveal?(heading: string): boolean;
 }
@@ -248,6 +264,13 @@ export interface LinkRename {
   readonly to: string;
 }
 
+/** Um bloco de um documento, para links `[[Nome#^id]]` (ADR-046). */
+export interface IndexedBlock {
+  readonly id: string;
+  /** O começo do texto do bloco. */
+  readonly text: string;
+}
+
 /** Um título renomeado, para `renameHeadingLinks`. */
 export interface HeadingRename {
   readonly from: string;
@@ -292,6 +315,8 @@ export interface Workspace {
   followLink(link: LinkRef, from: TreeNode): Promise<string | null>;
   /** Títulos de um documento, na ordem, para o menu `[[Nome#`. API 0.2.5. */
   headingsOf?(id: string): readonly string[];
+  /** Blocos de um documento, na ordem, para o menu `[[Nome#^` (ADR-046). API 0.2.9. */
+  blocksOf?(id: string): readonly IndexedBlock[];
   /**
    * Mostra em `container` o documento de um link embutido (`![[Nome]]`): um
    * cabeçalho com o nome (clique segue o link) e o conteúdo só para leitura.
@@ -300,7 +325,11 @@ export interface Workspace {
   mountEmbed?(container: HTMLElement, link: LinkRef, from: TreeNode): Disposable;
   /** Abre um endereço https no navegador (o do sistema, no desktop). API 0.2.7. */
   openExternal?(url: string): void;
-  /** Avisa quando documentos são criados, renomeados, movidos ou excluídos. API 0.2. */
+  /**
+   * Avisa quando documentos são criados, renomeados, movidos ou excluídos.
+   * API 0.2. Desde a 0.2.9, também quando o conteúdo lido de um documento
+   * muda (títulos e blocos que os links mostram).
+   */
   onDocumentsChange(listener: () => void): Unsubscribe;
 }
 

@@ -1,4 +1,4 @@
-import { Y, type HeadingRename, type LinkRef } from "@morphea/plugin-api";
+import { Y, type HeadingRename, type IndexedBlock, type LinkRef } from "@morphea/plugin-api";
 import { WIKILINK_TYPE } from "./keys";
 import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
 
@@ -8,6 +8,8 @@ export interface PageText {
   readonly headings: readonly string[];
   /** ID do bloco de cada título, na mesma ordem (ADR-045). */
   readonly headingIds: readonly string[];
+  /** Blocos com texto e o começo dele, para `[[Nome#^id]]` (ADR-046). */
+  readonly blocks: readonly IndexedBlock[];
   /** Wikilinks na ordem em que aparecem. */
   readonly links: readonly LinkRef[];
 }
@@ -29,6 +31,9 @@ function plain(text: Y.XmlText): string {
     .join("");
 }
 
+/** Quanto do texto de cada bloco vai para o índice (o menu e o link mostram o começo). */
+const BLOCK_TEXT = 120;
+
 /**
  * Lê o texto de uma Página direto do Yjs, sem montar o editor. Serve para a
  * busca e para o índice de wikilinks, que precisam ler muitos documentos.
@@ -38,6 +43,7 @@ export function pageText(fragment: Y.XmlFragment): PageText {
   const lines: string[] = [];
   const headings: string[] = [];
   const headingIds: string[] = [];
+  const blocks: IndexedBlock[] = [];
   const links: LinkRef[] = [];
   const visit = (node: XmlNode): void => {
     if (!isElement(node)) return;
@@ -67,15 +73,17 @@ export function pageText(fragment: Y.XmlFragment): PageText {
     const trimmed = line.trim();
     if (trimmed === "") return;
     lines.push(trimmed);
+    // O bloco (blockContainer) em volta guarda o ID, que não muda ao editar o texto.
+    const raw = node.parent instanceof Y.XmlElement ? node.parent.getAttribute("id") : undefined;
+    const id = typeof raw === "string" ? raw : "";
+    if (id) blocks.push({ id, text: trimmed.length > BLOCK_TEXT ? `${trimmed.slice(0, BLOCK_TEXT)}…` : trimmed });
     if (node.nodeName === "heading") {
       headings.push(trimmed);
-      // O bloco (blockContainer) em volta do título guarda o ID, que não muda ao editar o texto.
-      const id = node.parent instanceof Y.XmlElement ? node.parent.getAttribute("id") : undefined;
-      headingIds.push(typeof id === "string" ? id : "");
+      headingIds.push(id);
     }
   };
   for (const node of fragment.toArray() as XmlNode[]) visit(node);
-  return { lines, headings, headingIds, links };
+  return { lines, headings, headingIds, blocks, links };
 }
 
 function readLink(element: Y.XmlElement): LinkRef {

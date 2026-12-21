@@ -103,3 +103,44 @@ test("renomear um título atualiza os links para ele, na Página, na Nota e no p
   await openDocument(page, "Rascunho");
   await expect(editor(page, "Rascunho")).toHaveValue("[[SQL#Joins internos|junções]]");
 });
+
+test("[[Nome#^ lista os blocos; o link mostra o texto atual do bloco, abre nele e vira ^id no Markdown (ADR-046)", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await newDocument(page, "SQL");
+  await openDocument(page, "SQL");
+  await editor(page, "SQL").click();
+  await page.keyboard.type("# Joins\n");
+  for (let i = 0; i < 25; i++) {
+    await page.keyboard.insertText(`linha ${i}`);
+    await page.keyboard.press("Enter");
+  }
+  await page.keyboard.type("Normalização até a 3FN");
+  await waitSaved(page);
+
+  await newDocument(page, "Resumo");
+  await openDocument(page, "Resumo");
+  await editor(page, "Resumo").click();
+  await page.keyboard.type("ver [[SQL#^normaliza");
+  await page.getByRole("option", { name: /SQL › “Normalização até a 3FN”/ }).click();
+  const link = editor(page, "Resumo").getByRole("link", { name: "SQL › “Normalização até a 3FN”" });
+  await expect(link).toBeVisible();
+
+  await link.click();
+  await expect(tab(page, "SQL")).toHaveClass(/dv-active-tab/);
+  const block = editor(page, "SQL").getByText("Normalização até a 3FN");
+  await expect(block).toBeInViewport();
+  await expect(editor(page, "SQL").locator(".mo-block-flash")).toHaveCount(1);
+
+  // O link acompanha o texto do bloco.
+  await page.keyboard.type(" e BCNF");
+  await expect(editor(page, "SQL")).toContainText("Normalização até a 3FN e BCNF");
+  await waitSaved(page);
+  await openDocument(page, "Resumo");
+  await expect(editor(page, "Resumo").getByRole("link", { name: "SQL › “Normalização até a 3FN e BCNF”" })).toBeVisible();
+
+  // No Markdown do SQL, o bloco apontado leva ^id no fim, como o Obsidian lê.
+  await openDocument(page, "SQL");
+  await page.getByRole("button", { name: "Visão Markdown" }).click();
+  await expect(page.getByLabel("Markdown", { exact: true })).toContainText(/Normalização até a 3FN e BCNF \^[\w-]+/);
+});

@@ -33,9 +33,14 @@ export async function exportDocument(
 }
 
 /** Um documento sozinho, para a visão Markdown: com os links como na exportação. */
-export async function documentMarkdown(session: SpaceSession, host: PluginHost, id: NodeId): Promise<string | null> {
+export async function documentMarkdown(
+  session: SpaceSession,
+  host: PluginHost,
+  id: NodeId,
+  blockRefs?: ReadonlySet<string>,
+): Promise<string | null> {
   const tree = session.tree.resolved();
-  const plan = buildExportPlan(tree, host, session.name, session.assets);
+  const plan = buildExportPlan(tree, host, session.name, session.assets, blockRefs);
   const out = await exportDocument(session, host, tree, plan, id);
   return typeof out === "string" ? out : null;
 }
@@ -52,10 +57,10 @@ export interface SpaceExport {
  * O Space inteiro num .zip: uma pasta com o nome do Space e, dentro, as
  * pastas e arquivos que o Obsidian abre como um cofre (ADR-037).
  */
-export async function exportSpace(session: SpaceSession, host: PluginHost): Promise<SpaceExport> {
+export async function exportSpace(session: SpaceSession, host: PluginHost, blockRefs?: ReadonlySet<string>): Promise<SpaceExport> {
   const tree = session.tree.resolved();
   const root = safeName(session.name);
-  const plan = buildExportPlan(tree, host, session.name, session.assets);
+  const plan = buildExportPlan(tree, host, session.name, session.assets, blockRefs);
   const files: Zippable = {};
   const skipped = plan.skipped.map((n) => n.name);
   let documents = 0;

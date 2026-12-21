@@ -61,6 +61,7 @@ export function buildExportPlan(
   host: PluginHost,
   spaceName: string,
   assets?: SessionAssets,
+  blockRefs?: ReadonlySet<string>,
 ): ExportPlan {
   const files = new Map<NodeId, string>();
   const skipped: TreeNode[] = [];
@@ -131,6 +132,7 @@ export function buildExportPlan(
   const attachments = new Map<string, string>();
   const attachmentFolder = new Folder();
   const context: ExportContext = {
+    ...(blockRefs ? { blockRefs } : {}),
     linkText: (link: LinkRef) => {
       const resolved = resolveLink(tree, link);
       const id = resolved.status === "ok" ? resolved.id : undefined;

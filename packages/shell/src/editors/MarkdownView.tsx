@@ -11,7 +11,7 @@ const REFRESH_DELAY = 250;
  * exportação, com as propriedades no frontmatter. Acompanha as edições.
  */
 export function MarkdownView({ docId }: { docId: string }): ReactElement {
-  const { session, host, ui } = useServices();
+  const { session, host, ui, links } = useServices();
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -21,7 +21,7 @@ export function MarkdownView({ docId }: { docId: string }): ReactElement {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop: (() => void) | null = null;
     const refresh = () => {
-      documentMarkdown(session, host, docId)
+      documentMarkdown(session, host, docId, links.blockRefs())
         .then((markdown) => {
           if (cancelled) return;
           setText(markdown ?? "");

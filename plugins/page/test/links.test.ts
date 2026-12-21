@@ -96,6 +96,37 @@ describe("renomear título (ADR-045)", () => {
   });
 });
 
+describe("links para blocos (ADR-046)", () => {
+  it("o índice traz os blocos com texto, e #^ no menu busca pelo texto do bloco", () => {
+    const editor = BlockNoteEditor.create({ schema: pageSchema });
+    const doc = new Y.Doc();
+    blocksToYXmlFragment(
+      editor,
+      [
+        { id: "b1", type: "heading", props: { level: 1 }, content: "Joins" },
+        { id: "b2", type: "paragraph", content: "Normalização até a 3FN" },
+        { id: "b3", type: "paragraph", content: "" },
+      ] as never,
+      doc.getXmlFragment(FRAGMENT_KEY),
+    );
+    const blocks = pageText(doc.getXmlFragment(FRAGMENT_KEY)).blocks;
+    expect(blocks).toEqual([
+      { id: "b1", text: "Joins" },
+      { id: "b2", text: "Normalização até a 3FN" },
+    ]);
+    const docs: DocumentSummary[] = [{ id: "sql", name: "SQL", docType: "page", path: "" }];
+    const of = (id: string) => (id === "sql" ? blocks : []);
+    expect(linkChoices(docs, "sql#^normaliza", "self", () => [], of)).toEqual([
+      { target: "sql", name: "SQL", path: "", heading: "^b2", blockText: "Normalização até a 3FN" },
+    ]);
+    expect(linkChoices(docs, "#^", "sql", () => [], of).map((c) => [c.target, c.heading])).toEqual([
+      ["", "^b1"],
+      ["", "^b2"],
+    ]);
+    expect(linkChoices(docs, "nada#^x", "self", () => [], of)).toEqual([]);
+  });
+});
+
 describe("menu [[", () => {
   const docs: DocumentSummary[] = [
     { id: "a", name: "Cálculo II", docType: "page", path: "" },

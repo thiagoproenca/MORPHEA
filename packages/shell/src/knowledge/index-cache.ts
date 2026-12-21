@@ -1,12 +1,12 @@
 import type { NodeId } from "@morphea/core";
-import type { IndexedContent, LinkRef, PluginHost } from "@morphea/plugin-api";
+import type { IndexedBlock, IndexedContent, LinkRef, PluginHost } from "@morphea/plugin-api";
 
 /**
  * Formato do arquivo. Suba quando o que vai nele muda, ou quando um tipo de
  * documento embutido passa a extrair o conteúdo de outro jeito sem trocar a
  * versão do plugin: o cache antigo é descartado e tudo é lido de novo.
  */
-export const INDEX_CACHE_FORMAT = 2;
+export const INDEX_CACHE_FORMAT = 3;
 
 /** Espera depois da última mudança para gravar o cache. */
 export const INDEX_CACHE_DELAY = 2000;
@@ -95,6 +95,7 @@ export class IndexCache {
         text: content.text,
         ...(content.headings?.length ? { headings: [...content.headings] } : {}),
         ...(content.headingIds?.length ? { headingIds: [...content.headingIds] } : {}),
+        ...(content.blocks?.length ? { blocks: content.blocks.map((b) => ({ id: b.id, text: b.text })) } : {}),
         ...(content.links?.length ? { links: content.links.map(copyLink) } : {}),
       },
     };
@@ -169,8 +170,9 @@ function parseEntry(raw: unknown): Entry | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { hash, type, content } = raw as { hash?: unknown; type?: unknown; content?: unknown };
   if (typeof hash !== "string" || typeof type !== "string" || typeof content !== "object" || content === null) return null;
-  const { text, headings, headingIds, links } = content as {
+  const { text, headings, headingIds, blocks, links } = content as {
     text?: unknown;
+    blocks?: unknown;
     headings?: unknown;
     headingIds?: unknown;
     links?: unknown;
@@ -179,6 +181,7 @@ function parseEntry(raw: unknown): Entry | null {
   if (headings !== undefined && !(Array.isArray(headings) && headings.every((h) => typeof h === "string"))) return null;
   if (headingIds !== undefined && !(Array.isArray(headingIds) && headingIds.every((h) => typeof h === "string"))) return null;
   if (links !== undefined && !(Array.isArray(links) && links.every(isLink))) return null;
+  if (blocks !== undefined && !(Array.isArray(blocks) && blocks.every(isBlock))) return null;
   return {
     hash,
     type,
@@ -186,9 +189,16 @@ function parseEntry(raw: unknown): Entry | null {
       text,
       ...(headings ? { headings: headings as string[] } : {}),
       ...(headingIds ? { headingIds: headingIds as string[] } : {}),
+      ...(blocks ? { blocks: (blocks as IndexedBlock[]).map((b) => ({ id: b.id, text: b.text })) } : {}),
       ...(links ? { links: (links as LinkRef[]).map(copyLink) } : {}),
     },
   };
+}
+
+function isBlock(value: unknown): value is IndexedBlock {
+  if (typeof value !== "object" || value === null) return false;
+  const { id, text } = value as { id?: unknown; text?: unknown };
+  return typeof id === "string" && typeof text === "string";
 }
 
 function isLink(value: unknown): value is LinkRef {

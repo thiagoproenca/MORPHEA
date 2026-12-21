@@ -89,6 +89,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       resolveLink: (link) => resolveLink(session.tree.resolved(), link),
       followLink: (link, from) => followLink(s, links, link, from),
       headingsOf: (id) => links.headingsOf(id),
+      blocksOf: (id) => links.blocksOf(id),
       mountEmbed: (container, link, from) => mountEmbed(s, links, container, link, from),
       openExternal: (url) => {
         // Só https: nada de javascript:, file: ou endereços do próprio app.
@@ -96,7 +97,15 @@ export function Workbench(props: WorkbenchProps): ReactElement {
         if (props.openExternal) props.openExternal(url);
         else window.open(url, "_blank", "noopener,noreferrer");
       },
-      onDocumentsChange: (listener) => session.tree.events.on("tree.changed", () => listener()),
+      // Também quando o conteúdo lido muda: links para títulos e blocos mostram o texto atual.
+      onDocumentsChange: (listener) => {
+        const stopTree = session.tree.events.on("tree.changed", () => listener());
+        const stopContent = links.onContent(() => listener());
+        return () => {
+          stopTree();
+          stopContent();
+        };
+      },
     };
     const s: WorkbenchServices = {
       session,
