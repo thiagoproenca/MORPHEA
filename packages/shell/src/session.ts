@@ -1,5 +1,6 @@
 import type { SaveEvents, SaveState, SettingsBackup, SpaceStore, SpaceTree, Unsubscribe } from "@morphea/core";
 import type { Y } from "@morphea/plugin-api";
+import type { IndexCacheFile } from "./knowledge/index-cache";
 
 /**
  * O Space aberto, do ponto de vista do shell. O app monta esta sessão a partir
@@ -26,6 +27,14 @@ export interface SpaceSession {
   readonly saveError?: unknown;
   onSaveState(listener: (payload: SaveEvents["save.state"]) => void): Unsubscribe;
   openDocument(id: string): Promise<{ readonly doc: Y.Doc; release(): Promise<void> }>;
+  /**
+   * O documento como está gravado, sem abrir (para o índice, ADR-044): hash
+   * dos bytes e leitura num `Y.Doc` avulso. `null` quando só `openDocument`
+   * dá o conteúdo certo (aberto, ou com cópia no diário de recuperação).
+   */
+  peekDocument?(id: string): Promise<{ readonly hash: string; load(): Y.Doc } | null>;
+  /** Arquivo do cache do índice deste Space, no app e fora da pasta (ADR-044). */
+  readonly indexCache?: IndexCacheFile;
   /** Anexos e arquivos do Space (ADR-040). Ausente, o Space não aceita anexos. */
   readonly assets?: SessionAssets;
   flush(): Promise<void>;

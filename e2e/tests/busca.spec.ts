@@ -53,3 +53,61 @@ test("a busca é refeita a partir do disco ao reabrir o Space e ignora a lixeira
   await page.keyboard.press("ControlOrMeta+Shift+F");
   await expect(page.getByRole("status").filter({ hasText: "1 documento" })).toBeVisible();
 });
+
+/** Conteúdo do cache do índice no armazenamento do navegador (ADR-044); "" se ainda não existe. */
+async function indexCacheText(page: import("@playwright/test").Page): Promise<string> {
+  return page.evaluate(async () => {
+    try {
+      const root = await navigator.storage.getDirectory();
+      const dir = await (await root.getDirectoryHandle("morphea-cache")).getDirectoryHandle("indices");
+      let text = "";
+      for await (const handle of (dir as unknown as { values(): AsyncIterable<FileSystemFileHandle> }).values()) {
+        text += await (await handle.getFile()).text();
+      }
+      return text;
+    } catch {
+      return "";
+    }
+  });
+}
+
+test("o índice fica em cache fora do Space e acompanha as edições entre aberturas (ADR-044)", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await newNote(page, "Biologia");
+  await openDocument(page, "Biologia");
+  await write(page, "Biologia", "Fotossíntese na folha");
+  await waitSaved(page);
+  // Sem abas abertas, a próxima abertura lê o índice do cache em vez dos documentos.
+  await page.keyboard.press("ControlOrMeta+Shift+P");
+  await page.keyboard.type("fechar todas as abas");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => indexCacheText(page), { timeout: 10_000 }).toContain("Fotossíntese na folha");
+
+  await page.reload();
+  await reopen(page, "Faculdade");
+  await page.keyboard.press("ControlOrMeta+Shift+F");
+  const box = page.getByRole("searchbox", { name: "Buscar no Space" });
+  await box.fill("fotossintese");
+  await expect(page.getByRole("status").filter({ hasText: "1 documento" })).toBeVisible();
+
+  // Editado: o cache passa a ter o texto novo, e a busca depois de recarregar também.
+  await page.getByRole("button", { name: "Explorador" }).click();
+  await openDocument(page, "Biologia");
+  await editor(page, "Biologia").click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.type("Clorofila e luz");
+  await waitSaved(page);
+  await page.keyboard.press("ControlOrMeta+Shift+P");
+  await page.keyboard.type("fechar todas as abas");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => indexCacheText(page), { timeout: 10_000 }).toContain("Clorofila e luz");
+
+  await page.reload();
+  await reopen(page, "Faculdade");
+  await page.keyboard.press("ControlOrMeta+Shift+F");
+  await box.fill("clorofila");
+  await expect(page.getByRole("status").filter({ hasText: "1 documento" })).toBeVisible();
+  await box.fill("fotossintese");
+  await expect(page.getByRole("list", { name: "Resultados da busca" }).getByRole("button")).toHaveCount(0);
+});

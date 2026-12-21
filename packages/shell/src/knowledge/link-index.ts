@@ -1,6 +1,7 @@
 import { isLinkValue, type LinkValue, type NodeId, type ResolvedTree, type Unsubscribe } from "@morphea/core";
-import type { IndexedContent, LinkRef, PluginHost, Y } from "@morphea/plugin-api";
+import { Y, type IndexedContent, type LinkRef, type PluginHost } from "@morphea/plugin-api";
 import type { SpaceSession } from "../session";
+import type { IndexCache } from "./index-cache";
 import { normalizeName, resolveLink } from "./links";
 
 /** Quanto esperar depois da última edição para reler os links de um documento. */
@@ -23,8 +24,8 @@ export interface Backlink {
 /**
  * Índice de wikilinks do Space (Knowledge, ADR-005): os links de cada
  * documento, lidos pela função `index` do tipo dele. Ao abrir o Space, lê
- * todos; depois acompanha os documentos abertos para edição. Fica só na
- * memória por ora; o cache em disco chega com a busca (ADR-029).
+ * todos; depois acompanha os documentos abertos para edição. Com um cache
+ * (ADR-044), ao abrir só decodifica o que mudou desde a última vez.
  */
 export class LinkIndex {
   private readonly entries = new Map<NodeId, readonly LinkRef[]>();
@@ -41,10 +42,13 @@ export class LinkIndex {
   private stopTree: Unsubscribe | null = null;
   private disposed = false;
   private version = 0;
+  /** Leituras de cada documento aberto, para gravar no cache só a última. */
+  private readonly liveReads = new Map<NodeId, number>();
 
   constructor(
     private readonly session: SpaceSession,
     private readonly host: PluginHost,
+    private readonly cache?: IndexCache,
   ) {}
 
   /** Lê todos os documentos. Resolve quando o índice está completo. */
@@ -53,6 +57,7 @@ export class LinkIndex {
     this.disposed = false;
     this.stopTree?.();
     this.stopTree = this.session.tree.events.on("tree.changed", ({ ids }) => this.onTreeChanged(ids));
+    await this.cache?.load();
     const tree = this.session.tree.resolved();
     const docs = [...tree.nodes.values()].filter((n) => n.kind === "document");
     for (const n of docs) this.names.set(n.id, n.name);
@@ -63,12 +68,16 @@ export class LinkIndex {
       }
     };
     await Promise.all(Array.from({ length: concurrency }, worker));
+    if (this.disposed) return;
+    const now = this.session.tree.resolved();
+    this.cache?.prune((id) => now.nodes.has(id));
     this.started = true;
     this.notify();
   }
 
   dispose(): void {
     this.disposed = true;
+    void this.cache?.dispose();
     this.stopTree?.();
     this.stopTree = null;
   }
@@ -104,11 +113,12 @@ export class LinkIndex {
     };
   }
 
-  /** true depois que todos os documentos foram lidos pela primeira vez. */
+  /** Títulos do documento, na ordem (API 0.2.5). */
   headingsOf(id: NodeId): readonly string[] {
     return this.headings.get(id) ?? [];
   }
 
+  /** true depois que todos os documentos foram lidos pela primeira vez. */
   get ready(): boolean {
     return this.started;
   }
@@ -162,22 +172,41 @@ export class LinkIndex {
     if (this.disposed) return;
     const node = this.session.tree.get(id);
     if (!node) return;
-    const type = this.host.documentTypes.get(node.docType ?? "");
-    let content: IndexedContent = { text: "" };
+    const typeId = node.docType ?? "";
+    const content = this.apply(id, this.read(typeId, doc));
+    const cache = this.cache;
+    if (!cache) return;
+    // O arquivo gravado é este mesmo estado (o salvamento grava `encodeStateAsUpdate`):
+    // com o hash dele, a próxima abertura acha a leitura no cache.
+    const seq = (this.liveReads.get(id) ?? 0) + 1;
+    this.liveReads.set(id, seq);
+    void sha256(Y.encodeStateAsUpdate(doc)).then((hash) => {
+      if (this.liveReads.get(id) !== seq || !this.session.tree.get(id)) return;
+      cache.set(id, hash, typeId, content);
+    });
+  }
+
+  private read(typeId: string, doc: Y.Doc): IndexedContent {
     try {
-      content = type?.index?.(doc) ?? content;
+      return this.host.documentTypes.get(typeId)?.index?.(doc) ?? { text: "" };
     } catch {
       // Um tipo que falha ao indexar não derruba o índice: fica sem conteúdo.
+      return { text: "" };
     }
+  }
+
+  /** Usa o conteúdo lido (do documento ou do cache): busca, títulos e links. */
+  private apply(id: NodeId, content: IndexedContent): IndexedContent {
     this.emitContent(id, content);
     this.headings.set(id, content.headings ?? []);
     const links = content.links ?? [];
     if (sameLinks(this.entries.get(id), links)) {
       if (!this.entries.has(id)) this.entries.set(id, links);
-      return;
+      return content;
     }
     this.entries.set(id, links);
     this.notify();
+    return content;
   }
 
   private async indexStored(id: NodeId): Promise<void> {
@@ -187,7 +216,25 @@ export class LinkIndex {
       if (node) this.emitContent(id, { text: "" });
       return;
     }
+    const typeId = node.docType ?? "";
     try {
+      const stored = await this.session.peekDocument?.(id);
+      if (stored) {
+        const cached = this.cache?.get(id, stored.hash, typeId);
+        if (cached) {
+          this.apply(id, cached);
+          return;
+        }
+        const doc = stored.load();
+        try {
+          if (this.disposed) return;
+          const content = this.apply(id, this.read(typeId, doc));
+          this.cache?.set(id, stored.hash, typeId, content);
+        } finally {
+          doc.destroy();
+        }
+        return;
+      }
       const handle = await this.session.openDocument(id);
       try {
         this.indexDoc(id, handle.doc);
@@ -217,6 +264,7 @@ export class LinkIndex {
       if (!node) {
         this.entries.delete(id);
         this.names.delete(id);
+        this.cache?.delete(id);
         this.emitContent(id, null);
         continue;
       }
@@ -308,4 +356,9 @@ export function propertyLinks(tree: {
 function sameLinks(a: readonly LinkRef[] | undefined, b: readonly LinkRef[]): boolean {
   if (!a || a.length !== b.length) return false;
   return a.every((l, i) => l.target === b[i]?.target && l.name === b[i]?.name);
+}
+
+async function sha256(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes.slice().buffer);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

@@ -1,7 +1,7 @@
 import type { Platform, RecentSpace, SpaceLocation } from "@morphea/app";
 import type { SpaceStore } from "@morphea/core";
 import { FsSpaceStore, tauriFileSystem } from "@morphea/store-fs";
-import { appConfigDir } from "@tauri-apps/api/path";
+import { appCacheDir, appConfigDir } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -21,6 +21,13 @@ let userStorePromise: Promise<SpaceStore> | null = null;
 function userStore(): Promise<SpaceStore> {
   userStorePromise ??= appConfigDir().then((dir) => new FsSpaceStore(dir, fs));
   return userStorePromise;
+}
+
+/** Cache do app (índices dos Spaces, ADR-044): no Windows, na pasta Local de AppData, que não acompanha o perfil móvel. */
+let cacheStorePromise: Promise<SpaceStore> | null = null;
+function cacheStore(): Promise<SpaceStore> {
+  cacheStorePromise ??= appCacheDir().then((dir) => new FsSpaceStore(dir, fs));
+  return cacheStorePromise;
 }
 
 async function readRecent(): Promise<RecentEntry[]> {
@@ -62,6 +69,7 @@ function locationFor(path: string): SpaceLocation {
 export const desktopPlatform: Platform = {
   id: "desktop",
   userStore,
+  cacheStore,
   pickFolder: async () => {
     // `recursive`: o Tauri passa a deixar o app ler e gravar a pasta escolhida e
     // tudo dentro dela; a autorização é lembrada entre aberturas.

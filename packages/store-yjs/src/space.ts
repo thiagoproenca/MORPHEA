@@ -12,7 +12,7 @@ import {
 } from "@morphea/core";
 import * as Y from "yjs";
 import { AutoSaver, type AutoSaveOptions } from "./autosave";
-import { AssetStore, referencesIn } from "./assets";
+import { AssetStore, referencesIn, sha256 } from "./assets";
 import { YTreeStore } from "./tree-store";
 
 /** Versão do formato da pasta do Space. Sobe quando o formato mudar de forma incompatível. */
@@ -83,6 +83,13 @@ export interface OpenSpaceOptions extends AutoSaveOptions {
 }
 
 /** Documento aberto. Feche com `release()` quando a aba ou vista fechar. */
+export interface StoredDocument {
+  /** SHA-256 dos bytes gravados (um arquivo que não existe conta como vazio). */
+  readonly hash: string;
+  /** Lê os bytes num `Y.Doc` novo, solto do Space. */
+  load(): Y.Doc;
+}
+
 export interface DocumentHandle {
   readonly id: NodeId;
   readonly doc: Y.Doc;
@@ -218,6 +225,44 @@ export class YjsSpace {
 
   onSaveState(listener: (payload: SaveEvents["save.state"]) => void): Unsubscribe {
     return this.saver.events.on("save.state", listener);
+  }
+
+  /**
+   * O documento como está gravado, sem abri-lo: o hash dos bytes do arquivo e
+   * uma função que os lê num `Y.Doc` avulso (que quem chama destrói). Serve ao
+   * índice (ADR-044): com o hash igual ao do cache, nem decodifica. `null`
+   * quando o arquivo não conta a história toda: o documento está aberto (pode
+   * ter edições ainda não gravadas) ou tem cópia no diário de recuperação.
+   * Nesses casos, use `openDocument`.
+   */
+  async peekDocument(id: NodeId): Promise<StoredDocument | null> {
+    this.assertOpen();
+    const node = this.tree.get(id);
+    if (!node || node.kind !== "document") return null;
+    const path = documentPath(id);
+    if (this.documents.has(id) || this.hasJournal(path)) return null;
+    const bytes = nonEmpty(await this.store.read(path));
+    // Abriu enquanto lia: o que vale é o aberto.
+    if (this.documents.has(id)) return null;
+    const data = bytes ?? new Uint8Array();
+    return {
+      hash: await sha256(data),
+      load: () => {
+        const doc = new Y.Doc();
+        if (bytes) applyFile(doc, bytes, path);
+        return doc;
+      },
+    };
+  }
+
+  private hasJournal(path: string): boolean {
+    if (!this.journal) return false;
+    try {
+      const bytes = this.journal.read(this.journalKey(path));
+      return bytes !== null && bytes.length > 0;
+    } catch {
+      return false;
+    }
   }
 
   /**
