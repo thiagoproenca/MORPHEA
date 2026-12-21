@@ -1,5 +1,5 @@
 import { formatKeybinding, type CommandDefinition } from "@morphea/plugin-api";
-import { TreeError, type TreeNode } from "@morphea/core";
+import { aliasesOf, TreeError, type TreeNode } from "@morphea/core";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { revealHeading } from "../editors/reveal";
 import { defaultDocumentType } from "./doc-types";
@@ -129,7 +129,7 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
       return out;
     }
     // O documento aberto não aparece de cara: Enter leva ao anterior, como no Obsidian.
-    return docs
+    const out: Entry[] = docs
       .filter(({ node }) => !(empty && node.id === activeDoc))
       .map(({ node, path, recent }) => ({
         key: node.id,
@@ -140,6 +140,21 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
         group: recent ? "Abertos recentemente" : "Outros documentos",
         run: () => services.openDocument(node.id),
       }));
+    // Apelidos (ADR-047): buscando, cada um acha o documento, como no Obsidian.
+    if (!empty) {
+      for (const { node } of docs) {
+        for (const alias of aliasesOf(node.properties)) {
+          out.push({
+            key: `${node.id}\u0000${alias}`,
+            label: alias,
+            detail: `Apelido de “${node.name}”`,
+            icon: "corner-down-right",
+            run: () => services.openDocument(node.id),
+          });
+        }
+      }
+    }
+    return out;
   }, [mode, host, docs, isMac, services, settings, recentCommands, activeDoc, empty]);
 
   /** "Criar página …" no fim, quando nenhum documento tem esse nome (como no Obsidian e no Notion). */
@@ -149,7 +164,15 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
     const type = defaultDocumentType(host);
     if (!type) return null;
     const wanted = normalizeForSearch(name);
-    if (docs.some(({ node }) => normalizeForSearch(node.name) === wanted)) return null;
+    if (
+      docs.some(
+        ({ node }) =>
+          normalizeForSearch(node.name) === wanted ||
+          aliasesOf(node.properties).some((a) => normalizeForSearch(a) === wanted),
+      )
+    ) {
+      return null;
+    }
     return {
       key: "\0create",
       label: `Criar página “${name}”`,
@@ -167,7 +190,11 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
   }, [mode, text, docs, host, isMac, services, ui]);
 
   const ranked = useMemo(() => {
-    const list = rankBy(entries, text, (e) => `${e.label} ${e.detail ?? ""}`).slice(0, MAX_RESULTS);
+    const ranked = rankBy(entries, text, (e) => `${e.label} ${e.detail ?? ""}`);
+    // Nome (ou apelido) igual ao digitado vem antes do que só bate aproximado.
+    const wanted = normalizeForSearch(text.trim());
+    const exact = wanted ? ranked.filter((r) => normalizeForSearch(r.item.label) === wanted) : [];
+    const list = [...exact, ...ranked.filter((r) => !exact.includes(r))].slice(0, MAX_RESULTS);
     return create ? [...list, { item: create, match: NO_MATCH }] : list;
   }, [entries, text, create]);
 

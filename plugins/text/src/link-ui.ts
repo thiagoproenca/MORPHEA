@@ -60,13 +60,32 @@ export function textLinkChoices(
       }));
   }
   const q = fold(query);
-  return documents
-    .filter((d) => d.id !== self)
-    .map((d) => ({ d, at: fold(d.name).indexOf(q) }))
-    .filter((x) => x.at >= 0)
-    .sort((a, b) => (a.at === 0 ? 0 : 1) - (b.at === 0 ? 0 : 1) || a.d.name.localeCompare(b.d.name, "pt-BR"))
+  const found: { d: DocumentSummary; at: number; via?: string }[] = [];
+  for (const d of documents) {
+    if (d.id === self) continue;
+    const at = fold(d.name).indexOf(q);
+    if (at >= 0) found.push({ d, at });
+    // Apelidos (ADR-047): o link vai pelo nome e mostra o apelido, como no Obsidian.
+    else if (q !== "") {
+      for (const via of d.aliases ?? []) {
+        const a = fold(via).indexOf(q);
+        if (a >= 0) found.push({ d, at: a, via });
+      }
+    }
+  }
+  return found
+    .sort(
+      (a, b) =>
+        (a.at === 0 ? 0 : 1) - (b.at === 0 ? 0 : 1) ||
+        (a.via ? 1 : 0) - (b.via ? 1 : 0) ||
+        (a.via ?? a.d.name).localeCompare(b.via ?? b.d.name, "pt-BR"),
+    )
     .slice(0, MAX_CHOICES)
-    .map((x) => ({ label: x.d.name, detail: x.d.path || "Raiz do Space", insert: `[[${x.d.name}]]` }));
+    .map((x) =>
+      x.via
+        ? { label: x.via, detail: `Apelido de “${x.d.name}”`, insert: `[[${x.d.name}|${x.via}]]` }
+        : { label: x.d.name, detail: x.d.path || "Raiz do Space", insert: `[[${x.d.name}]]` },
+    );
 }
 
 const MIRRORED = [

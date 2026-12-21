@@ -286,6 +286,8 @@ export interface DocumentSummary {
   readonly docType: string;
   /** Onde está: "Banco de Dados › Provas", ou vazio na raiz. */
   readonly path: string;
+  /** Outros nomes (`aliases`): `[[Apelido]]` também abre o documento (ADR-047). API 0.2.10. */
+  readonly aliases?: readonly string[];
 }
 
 /** Como um link está agora: o alvo existe, está na lixeira ou não existe. */

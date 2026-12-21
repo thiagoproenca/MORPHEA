@@ -106,10 +106,14 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
       return {
         title: embed
           ? `Embutir “${what}”`
-          : inside
-            ? `${what}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`
-            : `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
-        subtext: choice.blockText
+          : choice.viaAlias
+            ? choice.viaAlias
+            : inside
+              ? `${what}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`
+              : `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
+        subtext: choice.viaAlias
+          ? `Apelido de “${choice.name}”`
+          : choice.blockText
           ? choice.name
             ? "Bloco"
             : "Bloco desta página"

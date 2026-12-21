@@ -1,4 +1,4 @@
-import type { NodeId, ResolvedTree, TreeNode } from "@morphea/core";
+import { aliasesOf, type NodeId, type ResolvedTree, type TreeNode } from "@morphea/core";
 import type { DocumentSummary, LinkRef, ResolvedLink } from "@morphea/plugin-api";
 
 /** Nomes comparados sem diferença de maiúsculas e de espaços nas pontas. */
@@ -22,7 +22,14 @@ export function documentSummaries(tree: ResolvedTree): DocumentSummary[] {
   const out: DocumentSummary[] = [];
   for (const node of tree.nodes.values()) {
     if (node.kind !== "document" || tree.trashed.has(node.id)) continue;
-    out.push({ id: node.id, name: node.name, docType: node.docType ?? "", path: pathOf(tree, node.id) });
+    const aliases = aliasesOf(node.properties);
+    out.push({
+      id: node.id,
+      name: node.name,
+      docType: node.docType ?? "",
+      path: pathOf(tree, node.id),
+      ...(aliases.length ? { aliases } : {}),
+    });
   }
   const collator = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true });
   return out.sort((a, b) => collator.compare(a.path, b.path) || collator.compare(a.name, b.name));
@@ -35,7 +42,8 @@ function byCreation(a: TreeNode, b: TreeNode): number {
 /**
  * Situação de um link (ADR-028). Com `target`, vale o documento daquele ID,
  * mesmo renomeado ou na lixeira. Sem `target`, ou com um alvo apagado de vez,
- * vale o nome: primeiro um documento fora da lixeira, depois um na lixeira.
+ * vale o nome: primeiro um documento fora da lixeira, depois um com esse
+ * apelido (`aliases`, ADR-047), depois um na lixeira.
  */
 export function resolveLink(tree: ResolvedTree, link: LinkRef): ResolvedLink {
   if (link.target) {
@@ -48,11 +56,15 @@ export function resolveLink(tree: ResolvedTree, link: LinkRef): ResolvedLink {
   if (wanted === "") return { status: "missing", name: link.name };
   const live: TreeNode[] = [];
   const trashed: TreeNode[] = [];
+  const aliased: TreeNode[] = [];
   for (const node of tree.nodes.values()) {
-    if (node.kind !== "document" || normalizeName(node.name) !== wanted) continue;
-    (tree.trashed.has(node.id) ? trashed : live).push(node);
+    if (node.kind !== "document") continue;
+    if (normalizeName(node.name) === wanted) (tree.trashed.has(node.id) ? trashed : live).push(node);
+    else if (!tree.trashed.has(node.id) && aliasesOf(node.properties).some((a) => normalizeName(a) === wanted)) {
+      aliased.push(node);
+    }
   }
-  const found = live.sort(byCreation)[0];
+  const found = live.sort(byCreation)[0] ?? aliased.sort(byCreation)[0];
   if (found) return { status: "ok", id: found.id, name: found.name };
   const inTrash = trashed.sort(byCreation)[0];
   if (inTrash) return { status: "trashed", id: inTrash.id, name: inTrash.name };

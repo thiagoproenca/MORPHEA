@@ -23,6 +23,8 @@ export interface LinkChoice {
   readonly heading?: string;
   /** Começo do texto do bloco escolhido depois de `#^`. */
   readonly blockText?: string;
+  /** Achado por um apelido (`aliases`, ADR-047): o link mostra o apelido, como no Obsidian. */
+  readonly viaAlias?: string;
 }
 
 export const MAX_LINK_CHOICES = 8;
@@ -52,19 +54,34 @@ export function linkChoices(
   if (hashAt >= 0 && headingsOf) return headingChoices(documents, rawName, hashAt, self, alias, headingsOf);
   const query = rawName.trim();
   const q = fold(query);
-  const scored: { doc: DocumentSummary; rank: number }[] = [];
+  const scored: { doc: DocumentSummary; rank: number; via?: string }[] = [];
+  const rankOf = (text: string) => {
+    const f = fold(text);
+    const at = f.indexOf(q);
+    return at < 0 ? -1 : f === q ? 0 : at === 0 ? 1 : 2;
+  };
   for (const doc of documents) {
     if (doc.id === self) continue;
-    const name = fold(doc.name);
-    const at = name.indexOf(q);
-    if (at < 0) continue;
-    scored.push({ doc, rank: name === q ? 0 : at === 0 ? 1 : 2 });
+    const rank = rankOf(doc.name);
+    if (rank >= 0) scored.push({ doc, rank });
+    // Apelidos (ADR-047): cada um que bate é uma opção, logo depois do nome de mesma força.
+    else if (q !== "") {
+      for (const via of doc.aliases ?? []) {
+        const r = rankOf(via);
+        if (r >= 0) scored.push({ doc, rank: r + 0.5, via });
+      }
+    }
   }
-  scored.sort((a, b) => a.rank - b.rank || a.doc.name.localeCompare(b.doc.name, "pt-BR"));
-  const choices: LinkChoice[] = scored
-    .slice(0, MAX_LINK_CHOICES)
-    .map(({ doc }) => ({ target: doc.id, name: doc.name, path: doc.path, docType: doc.docType, ...(alias ? { alias } : {}) }));
-  const exact = scored.some((s) => s.rank === 0);
+  scored.sort((a, b) => a.rank - b.rank || (a.via ?? a.doc.name).localeCompare(b.via ?? b.doc.name, "pt-BR"));
+  const choices: LinkChoice[] = scored.slice(0, MAX_LINK_CHOICES).map(({ doc, via }) => ({
+    target: doc.id,
+    name: doc.name,
+    path: doc.path,
+    docType: doc.docType,
+    ...(alias || via ? { alias: alias || (via as string) } : {}),
+    ...(via ? { viaAlias: via } : {}),
+  }));
+  const exact = scored.some((s) => s.rank === 0 || s.rank === 0.5);
   if (query !== "" && !exact) choices.push({ target: "", name: query, path: "", ...(alias ? { alias } : {}) });
   return choices;
 }
@@ -74,7 +91,11 @@ function docBefore(documents: readonly DocumentSummary[], rawName: string, hashA
   const docPart = rawName.slice(0, hashAt).trim();
   if (docPart === "") return null;
   const q = fold(docPart);
-  return documents.find((d) => fold(d.name) === q) ?? documents.find((d) => fold(d.name).startsWith(q));
+  return (
+    documents.find((d) => fold(d.name) === q) ??
+    documents.find((d) => d.aliases?.some((a) => fold(a) === q)) ??
+    documents.find((d) => fold(d.name).startsWith(q))
+  );
 }
 
 function blockChoices(
@@ -111,14 +132,10 @@ function headingChoices(
   alias: string,
   headingsOf: (id: string) => readonly string[],
 ): LinkChoice[] {
-  const docPart = rawName.slice(0, hashAt).trim();
   const wanted = fold(rawName.slice(hashAt + 1));
-  let doc: DocumentSummary | undefined;
-  if (docPart !== "") {
-    const q = fold(docPart);
-    doc = documents.find((d) => fold(d.name) === q) ?? documents.find((d) => fold(d.name).startsWith(q));
-    if (!doc) return [];
-  }
+  const found = docBefore(documents, rawName, hashAt);
+  if (found === undefined) return [];
+  const doc = found ?? undefined;
   const id = doc?.id ?? self;
   return headingsOf(id)
     .filter((h) => fold(h).includes(wanted))

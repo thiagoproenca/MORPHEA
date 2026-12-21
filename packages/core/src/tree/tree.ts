@@ -8,6 +8,7 @@ import {
   MAX_PROPERTY_NAME_LENGTH,
   PROPERTY_VISIBILITIES,
   sameValue,
+  standardPropertyType,
   typeOfValue,
   type PropertyType,
   type PropertyValue,
@@ -198,7 +199,9 @@ export class SpaceTree {
   }
 
   propertyType(name: string): PropertyType | undefined {
-    return this.store.propertyTypes().get(name);
+    const stored = this.store.propertyTypes().get(name);
+    // Padrão em uso: o tipo dela, mesmo que outro tenha sido gravado antes (ADR-047).
+    return stored && standardPropertyType(name) ? standardPropertyType(name) : stored;
   }
 
   /** Onde a propriedade aparece nos documentos do Space (ADR-038). */
@@ -284,6 +287,9 @@ export class SpaceTree {
    */
   setPropertyType(name: string, type: PropertyType): void {
     const valid = validatePropertyName(name);
+    // As padrão têm tipo fixo: o app as lê (ADR-047).
+    const fixed = standardPropertyType(valid);
+    if (fixed && fixed !== type) throw new TreeError("invalid-property", `O tipo de “${valid}” é fixo`);
     if (this.propertyType(valid) === type) return;
     this.store.transact(() => this.store.setPropertyType(valid, type));
     this.events.emit("tree.changed", { ids: this.nodesWithProperty(valid) });
@@ -299,12 +305,15 @@ export class SpaceTree {
     const valid = validatePropertyName(name);
     if (!isPropertyValue(value)) throw new TreeError("invalid-property", "Valor de propriedade inválido");
     const known = this.propertyType(valid);
+    const fixed = standardPropertyType(valid);
     const current = node.properties?.[valid];
     if (known && current !== undefined && sameValue(current, value)) return node;
     const time = this.now();
     const updated: TreeNode = { ...node, properties: { ...node.properties, [valid]: value }, updatedAt: time, editedAt: time };
     this.store.transact(() => {
-      if (!known) this.store.setPropertyType(valid, type ?? typeOfValue(value));
+      // Uma padrão com outro tipo gravado (de antes de ser padrão) volta ao tipo dela.
+      if (fixed && known !== fixed) this.store.setPropertyType(valid, fixed);
+      else if (!known) this.store.setPropertyType(valid, type ?? typeOfValue(value));
       this.store.set(updated);
     });
     this.events.emit("tree.changed", { ids: [id] });

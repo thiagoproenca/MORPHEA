@@ -5,6 +5,7 @@ import { readTypedLink, readTypedWebLink, TYPED_LINK, TYPED_WEB_LINK } from "../
 const docs: DocumentSummary[] = [
   { id: "sql", name: "SQL", docType: "page", path: "Banco" },
   { id: "aula", name: "Aula 1", docType: "page", path: "" },
+  { id: "bd", name: "Banco de Dados", docType: "page", path: "", aliases: ["BD"] },
 ];
 const read = (text: string) => {
   const match = text.match(TYPED_LINK);
@@ -63,5 +64,13 @@ describe("endereço da web entre colchetes ou em [](…) (ADR-042)", () => {
     expect(web("[a aula](https://example.com/a)")).toMatchObject({ embed: false, alias: "a aula", web: "https://example.com/a" });
     expect(web("[x](foto.png)")).toBeNull();
     expect(web("[x](javascript:alert(1))")).toBeUndefined();
+  });
+});
+
+describe("apelido digitado (ADR-047)", () => {
+  it("[[Apelido]] aponta para o documento e mostra o apelido; o nome vence o apelido", () => {
+    expect(read("[[bd]]")).toEqual({ embed: false, target: "bd", name: "Banco de Dados", heading: "", alias: "bd" });
+    expect(read("[[BD|banco]]")).toMatchObject({ target: "bd", alias: "banco" });
+    expect(read("![[BD]]")).toMatchObject({ embed: true, target: "bd", alias: "" });
   });
 });

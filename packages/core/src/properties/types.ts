@@ -130,6 +130,27 @@ export function isSystemProperty(name: string): name is SystemPropertyKey {
   return SYSTEM_PROPERTIES.some((p) => p.key === name);
 }
 
+/**
+ * Propriedades padrão, como as do Obsidian: o nome é o mesmo do frontmatter
+ * (para exportar e abrir lá) e o tipo é fixo, porque o app as lê.
+ * `aliases`: outros nomes do documento; `[[Apelido]]` também o abre (ADR-047).
+ */
+export const STANDARD_PROPERTIES = [
+  { name: "aliases", type: "list", hint: "Outros nomes desta página: [[apelido]] também a abre" },
+] as const satisfies readonly { name: string; type: PropertyType; hint: string }[];
+
+/** Tipo fixo de uma propriedade padrão; `undefined` para as outras. */
+export function standardPropertyType(name: string): PropertyType | undefined {
+  return STANDARD_PROPERTIES.find((p) => p.name === name)?.type;
+}
+
+/** Apelidos de um item (`aliases`): texto vira um apelido, lista vira vários; vazios saem. */
+export function aliasesOf(properties: Readonly<Record<string, PropertyValue>> | undefined): string[] {
+  const value = properties?.aliases;
+  const list = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  return list.map((a) => a.trim()).filter((a) => a !== "");
+}
+
 /** Sem escolha gravada: as do sistema ficam ocultas, as outras no painel. */
 export function defaultVisibility(name: string): PropertyVisibility {
   return isSystemProperty(name) ? "hidden" : "panel";
