@@ -8,7 +8,40 @@ function fold(text: string): string {
 }
 
 /** Documentos para o menu `[[`: quem começa com o texto vem antes; sem o próprio. */
-export function textLinkChoices(documents: readonly DocumentSummary[], query: string, self: string): DocumentSummary[] {
+/** Uma opção do menu `[[`: o que aparece e o que entra no texto. */
+export interface LinkChoice {
+  readonly label: string;
+  readonly detail: string;
+  /** O link inteiro, como `[[Nome]]` ou `[[Nome#Título]]`. */
+  readonly insert: string;
+}
+
+export function textLinkChoices(
+  documents: readonly DocumentSummary[],
+  query: string,
+  self: string,
+  headingsOf: (id: string) => readonly string[] = () => [],
+): LinkChoice[] {
+  // "Nome#Tít": títulos daquele documento; "#Tít": desta Nota (API 0.2.5).
+  const hash = query.indexOf("#");
+  if (hash >= 0) {
+    const docPart = fold(query.slice(0, hash));
+    const wanted = fold(query.slice(hash + 1));
+    const target =
+      docPart === ""
+        ? undefined
+        : (documents.find((d) => fold(d.name) === docPart) ?? documents.find((d) => fold(d.name).startsWith(docPart)));
+    if (docPart !== "" && !target) return [];
+    const here = !target || target.id === self;
+    return headingsOf(target?.id ?? self)
+      .filter((h) => fold(h).includes(wanted))
+      .slice(0, MAX_CHOICES)
+      .map((h) => ({
+        label: here ? h : `${target.name} › ${h}`,
+        detail: here ? "Título desta nota" : "Título",
+        insert: `[[${here ? "" : target.name}#${h}]]`,
+      }));
+  }
   const q = fold(query);
   return documents
     .filter((d) => d.id !== self)
@@ -16,7 +49,7 @@ export function textLinkChoices(documents: readonly DocumentSummary[], query: st
     .filter((x) => x.at >= 0)
     .sort((a, b) => (a.at === 0 ? 0 : 1) - (b.at === 0 ? 0 : 1) || a.d.name.localeCompare(b.d.name, "pt-BR"))
     .slice(0, MAX_CHOICES)
-    .map((x) => x.d);
+    .map((x) => ({ label: x.d.name, detail: x.d.path || "Raiz do Space", insert: `[[${x.d.name}]]` }));
 }
 
 const MIRRORED = [
@@ -37,7 +70,7 @@ const MIRRORED = [
 ] as const;
 
 /** Onde está o cursor dentro da caixa de texto, em pixels (técnica do espelho). */
-function caretPoint(area: HTMLTextAreaElement, index: number): { top: number; left: number; height: number } {
+export function caretPoint(area: HTMLTextAreaElement, index: number): { top: number; left: number; height: number } {
   const doc = area.ownerDocument;
   const mirror = doc.createElement("div");
   const style = getComputedStyle(area);
@@ -103,10 +136,14 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
       hint.style.display = "none";
       return;
     }
-    const resolved = workspace.resolveLink({ name: link.name });
-    const what =
-      resolved.status === "ok"
-        ? `Abrir “${resolved.name}”`
+    // `[[#Título]]`: um título desta Nota.
+    const here = link.name === "" && !!link.heading;
+    const resolved = here ? { status: "ok" as const, name: "" } : workspace.resolveLink({ name: link.name });
+    const shown = here ? (link.heading ?? "") : link.heading ? `${resolved.name || link.name} › ${link.heading}` : resolved.name;
+    const what = here
+      ? `Ir para “${shown}”`
+      : resolved.status === "ok"
+        ? `Abrir “${shown}”`
         : resolved.status === "trashed"
           ? `“${resolved.name}” está na lixeira`
           : `“${link.name}” ainda não existe · criar`;
@@ -118,7 +155,7 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
   const follow = (at: number): boolean => {
     const link = linkAt(area.value, at);
     if (!link) return false;
-    void workspace.followLink({ name: link.name }, node);
+    void workspace.followLink({ name: link.name, ...(link.heading ? { heading: link.heading } : {}) }, node);
     return true;
   };
 
@@ -143,7 +180,7 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
     display: "none",
   } satisfies Partial<CSSStyleDeclaration>);
   wrapper.appendChild(menu);
-  let choices: DocumentSummary[] = [];
+  let choices: LinkChoice[] = [];
   let active = 0;
   let open: { start: number; query: string } | undefined;
 
@@ -152,10 +189,10 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
     menu.style.display = "none";
   };
 
-  const accept = (choice: DocumentSummary | undefined) => {
+  const accept = (choice: LinkChoice | undefined) => {
     if (!open || !choice) return;
     const end = area.selectionStart;
-    area.setRangeText(`[[${choice.name}]]`, open.start, end, "end");
+    area.setRangeText(choice.insert, open.start, end, "end");
     closeMenu();
     area.dispatchEvent(new Event("input", { bubbles: true }));
     showHint();
@@ -175,9 +212,9 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
           color: "var(--mo-text)",
         } satisfies Partial<CSSStyleDeclaration>);
         const name = doc.createElement("div");
-        name.textContent = choice.name;
+        name.textContent = choice.label;
         const path = doc.createElement("div");
-        path.textContent = choice.path || "Raiz do Space";
+        path.textContent = choice.detail;
         Object.assign(path.style, { color: "var(--mo-text-faint)", fontSize: "var(--mo-font-size-small, 12px)" });
         item.append(name, path);
         item.addEventListener("mousedown", (e) => {
@@ -193,7 +230,7 @@ export function attachLinkUi(area: HTMLTextAreaElement, wrapper: HTMLElement, co
     if (area.readOnly || area.selectionStart !== area.selectionEnd) return closeMenu();
     open = openLinkQuery(area.value, area.selectionStart);
     if (!open) return closeMenu();
-    choices = textLinkChoices(workspace.documents(), open.query, node.id);
+    choices = textLinkChoices(workspace.documents(), open.query, node.id, (id) => workspace.headingsOf?.(id) ?? []);
     if (choices.length === 0) return closeMenu();
     active = Math.min(active, choices.length - 1);
     renderMenu();

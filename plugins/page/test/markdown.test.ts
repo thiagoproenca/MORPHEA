@@ -149,3 +149,38 @@ describe("anexos no Markdown (ADR-040)", () => {
     expect(pageToMarkdown(media("image", { url: "" }), context)).toBe("");
   });
 });
+
+describe("links para títulos (API 0.2.5)", () => {
+  it("[[alvo#Título|texto]] e [[#Título]] no Markdown", () => {
+    const linkText = (l: { target?: string; name: string }) => (l.target === "a2" ? "BD/Resumo" : l.name);
+    expect(
+      pageToMarkdown(
+        paragraph([
+          { target: "a1", name: "Aula 1", heading: "Joins", alias: "" },
+          " ",
+          { target: "a2", name: "Resumo", heading: "Formas normais", alias: "FN" },
+          " ",
+          { target: "", name: "", heading: "Revisão", alias: "" },
+        ]),
+        { linkText },
+      ),
+    ).toBe("[[Aula 1#Joins]] [[BD/Resumo#Formas normais|FN]] [[#Revisão]]\n");
+  });
+});
+
+describe("menu [[ com # (API 0.2.5)", () => {
+  it("lista os títulos do documento escolhido, ou os desta página com # no começo", async () => {
+    const { linkChoices } = await import("../src/link-menu");
+    const docs = [
+      { id: "a1", name: "Aula 1", docType: "page", path: "" },
+      { id: "self", name: "Esta", docType: "page", path: "" },
+    ];
+    const headings = (id: string) => (id === "a1" ? ["Joins", "Junções externas", "Subconsultas"] : ["Revisão"]);
+    expect(linkChoices(docs, "aula 1#jun", "self", headings).map((c) => [c.target, c.heading])).toEqual([
+      ["a1", "Junções externas"],
+    ]);
+    expect(linkChoices(docs, "#", "self", headings)).toEqual([{ target: "", name: "", path: "", heading: "Revisão" }]);
+    expect(linkChoices(docs, "Aula 1#Joins|ver", "self", headings)[0]).toMatchObject({ heading: "Joins", alias: "ver" });
+    expect(linkChoices(docs, "Não existe#x", "self", headings)).toEqual([]);
+  });
+});

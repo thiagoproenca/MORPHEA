@@ -70,6 +70,12 @@ export interface PropertyDefinition {
 export interface LinkRef {
   readonly target?: string;
   readonly name: string;
+  /**
+   * Título dentro do documento, como `[[Nome#Título]]` no Obsidian. Com
+   * `name` vazio e sem `target`, é um título do próprio documento
+   * (`[[#Título]]`). API 0.2.5.
+   */
+  readonly heading?: string;
 }
 
 export interface IndexedContent {
@@ -147,6 +153,11 @@ export interface EditorInstance extends Disposable {
   focus?(): void;
   /** Insere texto onde está o cursor. Opcional: nem todo tipo tem texto. */
   insertText?(text: string): void;
+  /**
+   * Rola até o título e põe o cursor nele, para seguir `[[Nome#Título]]`.
+   * Compara sem acento e sem maiúsculas. False se não houver esse título. API 0.2.5.
+   */
+  reveal?(heading: string): boolean;
 }
 
 /** Um tipo de documento: Nota, Canvas, Grafo salvo ou o de um plugin (ADR-002). */
@@ -242,6 +253,8 @@ export interface Workspace {
    * a que o link deve apontar agora, ou null se ela desistiu. API 0.2.
    */
   followLink(link: LinkRef, from: TreeNode): Promise<string | null>;
+  /** Títulos de um documento, na ordem, para o menu `[[Nome#`. API 0.2.5. */
+  headingsOf?(id: string): readonly string[];
   /** Avisa quando documentos são criados, renomeados, movidos ou excluídos. API 0.2. */
   onDocumentsChange(listener: () => void): Unsubscribe;
 }

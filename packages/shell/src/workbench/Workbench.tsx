@@ -80,6 +80,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       documents: () => documentSummaries(session.tree.resolved()),
       resolveLink: (link) => resolveLink(session.tree.resolved(), link),
       followLink: (link, from) => followLink(s, links, link, from),
+      headingsOf: (id) => links.headingsOf(id),
       onDocumentsChange: (listener) => session.tree.events.on("tree.changed", () => listener()),
     };
     const s: WorkbenchServices = {

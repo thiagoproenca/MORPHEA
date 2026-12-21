@@ -42,29 +42,36 @@ export const wikilinkSpec = createReactInlineContentSpec(
       name: { default: "" },
       /** Texto mostrado no lugar do nome, como `[[Nome|texto]]` no Obsidian. */
       alias: { default: "" },
+      /** Título dentro do alvo, como `[[Nome#Título]]` (API 0.2.5). */
+      heading: { default: "" },
     },
     content: "none",
   },
   {
     render: function Wikilink(props): ReactElement {
-      const { target, name, alias } = props.inlineContent.props;
+      const { target, name, alias, heading } = props.inlineContent.props;
       const host = linkHosts.get(props.editor);
-      const link: LinkRef = target ? { target, name } : { name };
-      const resolved = useResolved(host, link);
+      const link: LinkRef = { ...(target ? { target } : {}), name, ...(heading ? { heading } : {}) };
+      // `[[#Título]]`: um título desta página, sempre existe enquanto ela existe.
+      const here = !target && !name && heading !== "";
+      const found = useResolved(host, link);
+      const resolved: ResolvedLink = here ? { status: "ok", name: "" } : found;
       const targetName = resolved.status === "ok" ? resolved.name : name || resolved.name;
-      const label = alias || targetName;
-      const hint =
-        resolved.status === "ok"
-          ? `Abrir “${targetName}”`
+      const shown = here ? heading : heading ? `${targetName} › ${heading}` : targetName;
+      const label = alias || shown;
+      const hint = here
+        ? `Ir para “${heading}”`
+        : resolved.status === "ok"
+          ? `Abrir “${shown}”`
           : resolved.status === "trashed"
             ? `“${targetName}” está na lixeira`
             : `“${targetName}” ainda não existe: clique para criar`;
       const follow = async () => {
         if (!host) return;
         const id = await host.workspace.followLink(link, host.node);
-        if (!id || id === target) return;
+        if (!id || id === target || here) return;
         const now = host.workspace.resolveLink({ target: id, name });
-        props.updateInlineContent({ type: WIKILINK_TYPE, props: { target: id, name: now.name, alias } });
+        props.updateInlineContent({ type: WIKILINK_TYPE, props: { target: id, name: now.name, alias, heading } });
       };
       return (
         <span

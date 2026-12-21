@@ -48,3 +48,24 @@ describe("renomear links numa Nota", () => {
     expect(renameTextLinks(text, "Nada", "X")).toBe(0);
   });
 });
+
+describe("links para títulos (API 0.2.5)", () => {
+  it("[[Nome#Título|texto]] e [[#Título]]", async () => {
+    const { findLinks, renameEdits, textHeadings } = await import("../src/links");
+    const text = "ver [[Aula 1#Joins|joins]] e [[#Revisão]]\n# Revisão\n## Fórmulas ##\nnão #título";
+    expect(findLinks(text).map((l) => [l.name, l.heading, l.alias])).toEqual([
+      ["Aula 1", "Joins", "joins"],
+      ["", "Revisão", undefined],
+    ]);
+    expect(renameEdits(text, "Aula 1", "Aula 01")[0]?.insert).toBe("[[Aula 01#Joins|joins]]");
+    expect(textHeadings(text).map((h) => h.text)).toEqual(["Revisão", "Fórmulas"]);
+  });
+
+  it("menu: # depois do nome lista os títulos daquele documento", async () => {
+    const { textLinkChoices } = await import("../src/link-ui");
+    const docs = [{ id: "a1", name: "Aula 1", docType: "page", path: "" }];
+    const headings = (id: string) => (id === "a1" ? ["Joins", "Subconsultas"] : ["Revisão"]);
+    expect(textLinkChoices(docs, "aula#sub", "self", headings).map((c) => c.insert)).toEqual(["[[Aula 1#Subconsultas]]"]);
+    expect(textLinkChoices(docs, "#re", "self", headings).map((c) => c.insert)).toEqual(["[[#Revisão]]"]);
+  });
+});
