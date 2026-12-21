@@ -21,6 +21,10 @@ export interface UiState {
   activeDoc: string | null;
   /** Painel de Metadados recolhido (vale para todas as abas). */
   metadataCollapsed: boolean;
+  /** Documentos abertos por último, o mais recente primeiro (como o `lastOpenFiles` do Obsidian). */
+  recentDocs: readonly string[];
+  /** Comandos rodados pela paleta por último, o mais recente primeiro. */
+  recentCommands: readonly string[];
   /** Paleta aberta: arquivos (Ctrl+P) ou comandos (Ctrl+Shift+P). */
   palette: null | { mode: "files" | "commands"; query: string };
   toasts: Toast[];
@@ -71,11 +75,22 @@ export function initialUiState(): UiState {
     markdownPanels: [],
     activeDoc: null,
     metadataCollapsed: false,
+    recentDocs: [],
+    recentCommands: [],
     palette: null,
     toasts: [],
     confirm: null,
     expanded: new Set(),
   };
+}
+
+export const MAX_RECENT_DOCS = 20;
+export const MAX_RECENT_COMMANDS = 8;
+
+/** Põe `id` no começo da lista, sem repetir, até `max` itens. */
+export function pushRecent(list: readonly string[], id: string, max: number): readonly string[] {
+  if (list[0] === id) return list;
+  return [id, ...list.filter((x) => x !== id)].slice(0, max);
 }
 
 /** Armazém mínimo com assinatura, para `useSyncExternalStore`. */

@@ -1,5 +1,6 @@
 import { MemorySpaceStore } from "@morphea/core";
 import { describe, expect, it } from "vitest";
+import { pushRecent } from "../src/workbench/store";
 import { readWorkspaceFile, WORKSPACE_PATH, writeWorkspaceFile } from "../src/workbench/workspace-file";
 
 describe("Layout salvo por Space", () => {
@@ -29,5 +30,24 @@ describe("Layout salvo por Space", () => {
       rightVisible: false,
       expanded: ["a"],
     });
+  });
+
+  it("guarda os documentos e comandos usados por último (paleta)", async () => {
+    const files = new MemorySpaceStore();
+    await files.write(
+      WORKSPACE_PATH,
+      new TextEncoder().encode('{"version": 1, "sidebar": {}, "recent": {"documents": ["a", 1, "b"], "commands": "x"}}'),
+    );
+    expect((await readWorkspaceFile(files))?.recent).toEqual({ documents: ["a", "b"], commands: [] });
+  });
+});
+
+describe("Usados por último", () => {
+  it("põe no começo, sem repetir, até o limite", () => {
+    expect(pushRecent([], "a", 3)).toEqual(["a"]);
+    expect(pushRecent(["a", "b", "c"], "c", 3)).toEqual(["c", "a", "b"]);
+    expect(pushRecent(["a", "b", "c"], "d", 3)).toEqual(["d", "a", "b"]);
+    const same = ["a", "b"];
+    expect(pushRecent(same, "a", 3)).toBe(same);
   });
 });

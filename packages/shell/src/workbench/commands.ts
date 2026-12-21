@@ -24,6 +24,13 @@ export function registerWorkbenchCommands(services: WorkbenchServices): Unsubscr
       run: () => ui.update({ palette: { mode: "files", query: "" } }),
     },
     {
+      id: "workbench.gotoHeading",
+      title: "Ir para um título em qualquer documento",
+      category: "Geral",
+      icon: "hash",
+      run: () => ui.update({ palette: { mode: "files", query: "#" } }),
+    },
+    {
       id: "workbench.commandPalette",
       title: "Paleta de comandos",
       category: "Geral",

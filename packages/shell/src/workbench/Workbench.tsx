@@ -26,7 +26,7 @@ import { ConfirmDialog, Toasts } from "./Overlays";
 import { ServicesProvider, useServices, useUi, type WorkbenchServices } from "./services";
 import { SettingsDialog } from "../settings/SettingsDialog";
 import { effectiveMode, NARROW_WIDTH, SidePanel, SideBarStrip, useDisposition, useNarrow, WindowBar } from "./Sidebar";
-import { UiStore } from "./store";
+import { MAX_RECENT_COMMANDS, MAX_RECENT_DOCS, pushRecent, UiStore } from "./store";
 import { Welcome } from "./Welcome";
 import { readWorkspaceFile, serializeWorkspace, writeWorkspaceFile, type WorkspaceFile } from "./workspace-file";
 
@@ -200,8 +200,16 @@ export function Workbench(props: WorkbenchProps): ReactElement {
     if (!dockApi) return;
     const docOf = (panel: { params?: unknown } | undefined) =>
       ((panel?.params as DocumentPanelParams | undefined)?.docId ?? null) as string | null;
-    services.ui.update({ activeDoc: docOf(dockApi.activePanel) });
-    const d = dockApi.onDidActivePanelChange(() => services.ui.update({ activeDoc: docOf(dockApi.activePanel) }));
+    // Também guarda os abertos por último, para o Abrir rápido (Ctrl+P).
+    const update = () => {
+      const activeDoc = docOf(dockApi.activePanel);
+      services.ui.update((s) => ({
+        activeDoc,
+        ...(activeDoc ? { recentDocs: pushRecent(s.recentDocs, activeDoc, MAX_RECENT_DOCS) } : {}),
+      }));
+    };
+    update();
+    const d = dockApi.onDidActivePanelChange(update);
     return () => d.dispose();
   }, [dockApi, services]);
 
@@ -225,6 +233,7 @@ export function Workbench(props: WorkbenchProps): ReactElement {
         rightVisible: s.rightVisible,
         right: { width: s.rightWidth, view: s.rightView },
         expanded: [...s.expanded],
+        recent: { documents: s.recentDocs, commands: s.recentCommands },
       };
     };
     const writeNow = (): Promise<void> => {
@@ -283,6 +292,15 @@ export function Workbench(props: WorkbenchProps): ReactElement {
           rightVisible: startsOpen("right", file.rightVisible),
           ...(file.right ? { rightWidth: file.right.width, rightView: file.right.view } : {}),
           expanded: new Set(file.expanded.filter((id) => session.tree.get(id))),
+          ...(file.recent
+            ? {
+                // O que já estava na lista (a aba restaurada) vem antes do que foi salvo.
+                recentDocs: [...services.ui.get().recentDocs, ...file.recent.documents]
+                  .filter((id, i, all) => all.indexOf(id) === i && session.tree.get(id))
+                  .slice(0, MAX_RECENT_DOCS),
+                recentCommands: file.recent.commands.slice(0, MAX_RECENT_COMMANDS),
+              }
+            : {}),
         });
         try {
           if (file.layout) dockApi.fromJSON(file.layout as Parameters<DockviewApi["fromJSON"]>[0]);
