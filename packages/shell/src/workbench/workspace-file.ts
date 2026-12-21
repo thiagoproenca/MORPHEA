@@ -17,6 +17,8 @@ export interface WorkspaceFile {
   /** Lateral direita: largura e vista ativa (ADR-036). Arquivos antigos não têm. */
   readonly right?: { readonly width: number; readonly view: string };
   readonly expanded: readonly string[];
+  /** Usados por último, para a paleta. Arquivos antigos não têm. */
+  readonly recent?: { readonly documents: readonly string[]; readonly commands: readonly string[] };
 }
 
 export type LayoutBackup = { readonly journal: SettingsBackup; readonly key: string };
@@ -50,7 +52,10 @@ function parse(bytes: Uint8Array | null): WorkspaceFile | null {
     const data = JSON.parse(new TextDecoder().decode(bytes)) as Partial<WorkspaceFile> & {
       sidebar?: { visible?: unknown; width?: unknown; view?: unknown };
       right?: { width?: unknown; view?: unknown };
+      recent?: { documents?: unknown; commands?: unknown };
     };
+    const strings = (value: unknown): string[] =>
+      Array.isArray(value) ? value.filter((x): x is string => typeof x === "string") : [];
     if (data.version !== 1 || typeof data.sidebar !== "object" || data.sidebar === null) return null;
     return {
       version: 1,
@@ -69,7 +74,10 @@ function parse(bytes: Uint8Array | null): WorkspaceFile | null {
             },
           }
         : {}),
-      expanded: Array.isArray(data.expanded) ? data.expanded.filter((x): x is string => typeof x === "string") : [],
+      expanded: strings(data.expanded),
+      ...(typeof data.recent === "object" && data.recent !== null
+        ? { recent: { documents: strings(data.recent.documents), commands: strings(data.recent.commands) } }
+        : {}),
     };
   } catch {
     // Layout ilegível não impede abrir o Space: começa do zero.
