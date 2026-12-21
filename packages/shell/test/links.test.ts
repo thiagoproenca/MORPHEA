@@ -52,6 +52,15 @@ describe("resolveLink", () => {
     expect(resolveLink(tree.resolved(), { name: "BD" }).id).toBe(bd.id);
   });
 
+  it("na página de um projeto, os apelidos são os do projeto, onde o painel os grava (ADR-030, ADR-047)", () => {
+    const tree = makeTree();
+    const projeto = tree.createStructure({ kind: "project", name: "Banco de Dados" });
+    const pagina = tree.attachNote(projeto.id, { name: "Banco de Dados", docType: "page" });
+    tree.setProperty(projeto.id, "aliases", ["BD"]);
+    expect(resolveLink(tree.resolved(), { name: "BD" })).toMatchObject({ status: "ok", id: pagina.id });
+    expect(documentSummaries(tree.resolved()).find((d) => d.id === pagina.id)?.aliases).toEqual(["BD"]);
+  });
+
   it("lista só documentos fora da lixeira, com o caminho", () => {
     const tree = makeTree();
     const bd = tree.createStructure({ kind: "project", name: "Banco de Dados" });

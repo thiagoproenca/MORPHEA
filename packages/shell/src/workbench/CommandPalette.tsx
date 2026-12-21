@@ -1,5 +1,6 @@
 import { formatKeybinding, type CommandDefinition } from "@morphea/plugin-api";
-import { aliasesOf, TreeError, type TreeNode } from "@morphea/core";
+import { TreeError, type TreeNode } from "@morphea/core";
+import { documentAliases } from "../knowledge/links";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { revealHeading } from "../editors/reveal";
 import { defaultDocumentType } from "./doc-types";
@@ -143,7 +144,7 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
     // Apelidos (ADR-047): buscando, cada um acha o documento, como no Obsidian.
     if (!empty) {
       for (const { node } of docs) {
-        for (const alias of aliasesOf(node.properties)) {
+        for (const alias of documentAliases(tree, node.id)) {
           out.push({
             key: `${node.id}\u0000${alias}`,
             label: alias,
@@ -168,7 +169,7 @@ function PaletteBody({ initial }: { initial: string }): ReactElement {
       docs.some(
         ({ node }) =>
           normalizeForSearch(node.name) === wanted ||
-          aliasesOf(node.properties).some((a) => normalizeForSearch(a) === wanted),
+          documentAliases(tree, node.id).some((a) => normalizeForSearch(a) === wanted),
       )
     ) {
       return null;

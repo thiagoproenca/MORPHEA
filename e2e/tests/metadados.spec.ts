@@ -153,3 +153,33 @@ test("aliases: propriedade padrão sempre lista; [[apelido]] abre a página, pel
   await page.keyboard.press("Enter");
   await expect(tab(page, "Banco de Dados")).toHaveClass(/dv-active-tab/);
 });
+
+test("aliases na página de um projeto valem para os links e o Ctrl+P (ADR-047)", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await page.getByRole("button", { name: "Novo projeto" }).first().click();
+  await page.getByLabel("Novo nome").fill("Banco de Dados");
+  await page.getByLabel("Novo nome").press("Enter");
+  await treeItem(page, "Banco de Dados").hover();
+  await page.getByRole("button", { name: "Criar página associada a “Banco de Dados”" }).click();
+  await addProperty(page, "aliases");
+  const items = panel(page).getByLabel("Adicionar em “aliases”");
+  await items.fill("BD");
+  await items.press("Enter");
+  await waitSaved(page);
+
+  await newDocument(page, "Resumo");
+  await openDocument(page, "Resumo");
+  await editor(page, "Resumo").click();
+  await page.keyboard.type("ver [[bd");
+  await page.getByRole("option", { name: /^BD.*Apelido de “Banco de Dados”/ }).click();
+  await page.keyboard.type("e [[BD]]");
+  const typed = editor(page, "Resumo").getByRole("link", { name: "BD", exact: true }).last();
+  await expect(typed).toHaveAttribute("data-status", "ok");
+  await typed.click();
+  await expect(page.getByRole("tab", { name: /Banco de Dados/ })).toHaveClass(/dv-active-tab/);
+
+  await page.keyboard.press("ControlOrMeta+P");
+  await page.keyboard.type("bd");
+  await expect(page.getByRole("option").first()).toContainText("Apelido de “Banco de Dados”");
+});

@@ -31,7 +31,9 @@ export function textLinkChoices(
     const target =
       docPart === ""
         ? undefined
-        : (documents.find((d) => fold(d.name) === docPart) ?? documents.find((d) => fold(d.name).startsWith(docPart)));
+        : (documents.find((d) => fold(d.name) === docPart) ??
+          documents.find((d) => d.aliases?.some((a) => fold(a) === docPart)) ??
+          documents.find((d) => fold(d.name).startsWith(docPart)));
     if (docPart !== "" && !target) return [];
     const here = !target || target.id === self;
     // "Nome#^texto": blocos de uma Página, pelo texto (ADR-046). A Nota não tem blocos com ID.
