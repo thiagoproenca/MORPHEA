@@ -50,6 +50,8 @@ export interface WorkbenchProps {
   onWorkspace?(workspace: Workspace | null): void;
   /** Como salvar um arquivo gerado; sem isto, o navegador baixa. */
   saveFile?(name: string, data: Uint8Array, mimeType: string): Promise<boolean>;
+  /** Como abrir um endereço externo; sem isto, uma aba nova do navegador. */
+  openExternal?(url: string): void;
 }
 
 const LAYOUT_SAVE_DELAY = 800;
@@ -83,6 +85,12 @@ export function Workbench(props: WorkbenchProps): ReactElement {
       followLink: (link, from) => followLink(s, links, link, from),
       headingsOf: (id) => links.headingsOf(id),
       mountEmbed: (container, link, from) => mountEmbed(s, links, container, link, from),
+      openExternal: (url) => {
+        // Só https: nada de javascript:, file: ou endereços do próprio app.
+        if (!/^https:\/\//i.test(url)) return;
+        if (props.openExternal) props.openExternal(url);
+        else window.open(url, "_blank", "noopener,noreferrer");
+      },
       onDocumentsChange: (listener) => session.tree.events.on("tree.changed", () => listener()),
     };
     const s: WorkbenchServices = {

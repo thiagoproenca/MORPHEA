@@ -58,6 +58,8 @@ export interface Platform {
    * função, o navegador baixa o arquivo. Devolve false se a pessoa cancelou.
    */
   readonly saveFile?: (name: string, data: Uint8Array, mimeType: string) => Promise<boolean>;
+  /** Abre um endereço no navegador do sistema. Sem esta função, uma aba nova. */
+  readonly openExternal?: (url: string) => void;
 }
 
 export interface CloseGuard {

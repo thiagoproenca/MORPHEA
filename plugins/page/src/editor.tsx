@@ -2,7 +2,13 @@
 import { BlockNoteView } from "@blocknote/ariakit";
 import "@blocknote/ariakit/style.css";
 import type { BlockNoteEditor } from "@blocknote/core";
-import { SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem } from "@blocknote/react";
+import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from "@blocknote/core";
+import {
+  getDefaultReactSlashMenuItems,
+  SuggestionMenuController,
+  useCreateBlockNote,
+  type DefaultReactSuggestionItem,
+} from "@blocknote/react";
 import type { EditorContext, EditorInstance } from "@morphea/plugin-api";
 import { useEffect, useState, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -11,7 +17,7 @@ import { fold, linkChoices } from "./link-menu";
 import { pageEditorOptions } from "./options";
 import { linkHosts } from "./wikilink";
 import { WIKILINK_TYPE } from "./keys";
-import { EMBED_TYPE } from "./keys-embed";
+import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
 import type { pageSchema } from "./schema";
 
 type PageEditor = BlockNoteEditor<typeof pageSchema.blockSchema, typeof pageSchema.inlineContentSchema, typeof pageSchema.styleSchema>;
@@ -86,7 +92,8 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
     );
   };
   return (
-    <BlockNoteView editor={editor} theme={scheme} editable={!context.readOnly}>
+    <BlockNoteView editor={editor} theme={scheme} editable={!context.readOnly} slashMenu={false}>
+      <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems(slashItems(editor), query)} />
       <SuggestionMenuController triggerCharacter="[[" getItems={linkItems} />
     </BlockNoteView>
   );
@@ -172,4 +179,28 @@ function insertEmbed(editor: PageEditor, props: { target: string; name: string; 
   if (!embed) return;
   const [next] = editor.insertBlocks([{ type: "paragraph" }], embed, "after");
   if (next) editor.setTextCursorPosition(next, "start");
+}
+
+/**
+ * Menu "/": os blocos do BlockNote mais os do MORPHÈA, junto da mídia:
+ * site, vídeo ou mapa embutido, e cartão de link (ADR-042).
+ */
+function slashItems(editor: PageEditor): DefaultReactSuggestionItem[] {
+  const items = getDefaultReactSlashMenuItems(editor);
+  const web = (mode: "embed" | "card"): DefaultReactSuggestionItem => ({
+    title: mode === "embed" ? "Site, vídeo ou mapa" : "Cartão de link",
+    subtext:
+      mode === "embed" ? "YouTube, Google Maps, Spotify, Figma ou qualquer site" : "Domínio, ícone e endereço, que abre no navegador",
+    aliases: mode === "embed" ? ["embed", "embutir", "site", "video", "youtube", "mapa", "maps", "spotify", "figma"] : ["link", "bookmark", "cartao", "marcador"],
+    group: items.find((i) => i.title === "Imagem")?.group ?? "Mídia",
+    icon: <span aria-hidden="true">{mode === "embed" ? "🌐" : "🔖"}</span>,
+    onItemClick: () => {
+      insertOrUpdateBlockForSlashMenu(editor, { type: WEB_EMBED_TYPE, props: { url: "", mode } } as never);
+    },
+  });
+  // Depois do último item do grupo de mídia, para ficarem juntos.
+  const media = web("embed").group;
+  const last = items.map((i) => i.group).lastIndexOf(media);
+  const at = last < 0 ? items.length : last + 1;
+  return [...items.slice(0, at), web("embed"), web("card"), ...items.slice(at)];
 }

@@ -227,3 +227,30 @@ describe("embeds (ADR-041)", () => {
     expect(sectionOf(blocks, "Não existe")).toBeNull();
   });
 });
+
+describe("embeds externos no Markdown (ADR-042)", () => {
+  function web(attrs: Record<string, string>): Y.XmlFragment {
+    const d = new Y.Doc();
+    const fragment = d.getXmlFragment(FRAGMENT_KEY);
+    const group = new Y.XmlElement("blockGroup");
+    const container = new Y.XmlElement("blockContainer");
+    const el = new Y.XmlElement("webEmbed");
+    fragment.insert(0, [group]);
+    group.insert(0, [container]);
+    container.insert(0, [el]);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return fragment;
+  }
+  const ctx = { linkText: (l: { name: string }) => l.name };
+
+  it("YouTube como ![](link); outro embed como quadro; cartão como link", () => {
+    expect(pageToMarkdown(web({ url: "https://youtu.be/dQw4w9WgXcQ", mode: "embed" }), ctx)).toBe("![](https://youtu.be/dQw4w9WgXcQ)\n");
+    expect(pageToMarkdown(web({ url: "https://vimeo.com/76979871", mode: "embed" }), ctx)).toBe(
+      '<iframe src="https://player.vimeo.com/video/76979871" width="100%" height="400" style="border: 0"></iframe>\n',
+    );
+    expect(pageToMarkdown(web({ url: "https://pt.wikipedia.org/wiki/SQL", mode: "card" }), ctx)).toBe(
+      "[pt.wikipedia.org](https://pt.wikipedia.org/wiki/SQL)\n",
+    );
+    expect(pageToMarkdown(web({ url: "javascript:alert(1)", mode: "embed" }), ctx)).toBe("");
+  });
+});

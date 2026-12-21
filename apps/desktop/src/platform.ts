@@ -4,6 +4,7 @@ import { FsSpaceStore, tauriFileSystem } from "@morphea/store-fs";
 import { appConfigDir } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 const fs = tauriFileSystem();
 const RECENT_PATH = "recent.json";
@@ -68,6 +69,7 @@ export const desktopPlatform: Platform = {
     return typeof path === "string" ? locationFor(path) : null;
   },
   createInBrowser: null,
+  openExternal: (url) => void openUrl(url),
   saveFile: async (name, data) => {
     // O caminho escolhido no diálogo passa a poder ser gravado pelo app.
     const path = await save({ defaultPath: name, title: "Salvar exportação" });

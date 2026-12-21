@@ -32,6 +32,7 @@ export function App({ app }: { app: AppServices }): ReactElement {
       {...(app.platform.keybindingOverrides ? { keybindingOverrides: app.platform.keybindingOverrides } : {})}
       onWorkspace={app.bindWorkspace}
       {...(app.platform.saveFile ? { saveFile: app.platform.saveFile } : {})}
+      {...(app.platform.openExternal ? { openExternal: app.platform.openExternal } : {})}
       onSwitchSpace={() => {
         const current = open;
         setOpen(null);

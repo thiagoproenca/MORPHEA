@@ -1,6 +1,7 @@
 import type { ExportContext, LinkRef, Y } from "@morphea/plugin-api";
 import { WIKILINK_TYPE } from "./keys";
-import { EMBED_TYPE } from "./keys-embed";
+import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
+import { parseWebUrl, siteOf, webEmbed } from "./providers";
 import { linkOf } from "./preview";
 
 /**
@@ -293,6 +294,23 @@ class Writer {
       case "file": {
         const media = this.media(el, indent);
         if (media !== null) push(media);
+        return null;
+      }
+      case WEB_EMBED_TYPE: {
+        // ADR-042: vídeo do YouTube como o Obsidian mostra; outro embed como
+        // quadro HTML (o Obsidian desenha); cartão como link comum.
+        const url = parseWebUrl(String(el.getAttribute("url") ?? ""));
+        if (!url) return null;
+        if (el.getAttribute("mode") === "card") {
+          push(`${indent}[${escapeText(siteOf(url))}](${url.href.replace(/[()\s]/g, encodeURIComponent)})`);
+          return null;
+        }
+        const embed = webEmbed(url);
+        if (embed.obsidian) push(`${indent}![](${url.href})`);
+        else {
+          const height = embed.aspect ? 400 : (embed.height ?? 480);
+          push(`${indent}<iframe src="${embed.src.replace(/"/g, "&quot;")}" width="100%" height="${height}" style="border: 0"></iframe>`);
+        }
         return null;
       }
       case EMBED_TYPE: {

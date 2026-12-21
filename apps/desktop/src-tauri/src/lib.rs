@@ -19,6 +19,8 @@ pub fn run() {
         // Precisa vir depois do plugin de arquivos.
         .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_dialog::init())
+        // Links externos (Abrir no navegador, links das páginas) no navegador do sistema.
+        .plugin(tauri_plugin_opener::init())
         .run(tauri::generate_context!())
         .expect("o MORPHÈA não conseguiu iniciar");
 }
