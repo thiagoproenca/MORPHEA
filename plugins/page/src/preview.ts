@@ -1,5 +1,6 @@
 import type { EmbedContext, EditorInstance, LinkRef, Y } from "@morphea/plugin-api";
-import { EMBED_TYPE } from "./keys-embed";
+import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
+import { parseWebUrl, siteOf } from "./providers";
 import { FRAGMENT_KEY, WIKILINK_TYPE } from "./keys";
 import { fold } from "./link-menu";
 
@@ -202,6 +203,24 @@ class Renderer {
       case "audio":
       case "file":
         return this.media(el);
+      case WEB_EMBED_TYPE: {
+        // Dentro de um embed, site de fora vira só o link (sem quadro no quadro).
+        const url = parseWebUrl(String(el.getAttribute("url") ?? ""));
+        if (!url) return null;
+        const p = d.createElement("p");
+        const a = d.createElement("a");
+        a.href = url.href;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = `🌐 ${siteOf(url)}`;
+        a.addEventListener("click", (e) => {
+          if (!this.context.workspace.openExternal) return;
+          e.preventDefault();
+          this.context.workspace.openExternal(url.href);
+        });
+        p.append(a);
+        return p;
+      }
       case EMBED_TYPE: {
         // Embed dentro de embed vira link: sem laços nem cascatas.
         const p = d.createElement("p");

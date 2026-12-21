@@ -278,6 +278,8 @@ export interface Workspace {
    * Cuida de alvo inexistente, na lixeira e de embed de si mesmo. API 0.2.6.
    */
   mountEmbed?(container: HTMLElement, link: LinkRef, from: TreeNode): Disposable;
+  /** Abre um endereço https no navegador (o do sistema, no desktop). API 0.2.7. */
+  openExternal?(url: string): void;
   /** Avisa quando documentos são criados, renomeados, movidos ou excluídos. API 0.2. */
   onDocumentsChange(listener: () => void): Unsubscribe;
 }

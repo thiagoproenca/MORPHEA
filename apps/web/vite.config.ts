@@ -9,6 +9,7 @@ import { defineConfig, type Plugin } from "vite";
  * Exceções dos anexos (ADR-040): imagem, vídeo e áudio por link (https:, como
  * no Obsidian); anexos guardados aparecem por endereços blob:, inclusive o PDF
  * no leitor do navegador (frame-src) e o texto lido pelo visualizador (connect-src).
+ * Sites, vídeos e mapas embutidos (ADR-042) entram em quadros https:, isolados.
  */
 function contentSecurityPolicy(): Plugin {
   const policy = [
@@ -17,7 +18,7 @@ function contentSecurityPolicy(): Plugin {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: https:",
-    "frame-src blob:",
+    "frame-src blob: https:",
     "font-src 'self' data:",
     "connect-src 'self' blob:",
     "object-src 'none'",

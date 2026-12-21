@@ -1,6 +1,6 @@
 import type { LinkRef, Y } from "@morphea/plugin-api";
 import { WIKILINK_TYPE } from "./keys";
-import { EMBED_TYPE } from "./keys-embed";
+import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
 
 export interface PageText {
   /** Uma linha por bloco com texto, na ordem do documento. */
@@ -39,6 +39,12 @@ export function pageText(fragment: Y.XmlFragment): PageText {
   const visit = (node: XmlNode): void => {
     if (!isElement(node)) return;
     // `![[Nome]]` conta como link, como no Obsidian (ADR-041).
+    // Site embutido: o endereço entra na busca (ADR-042).
+    if (node.nodeName === WEB_EMBED_TYPE) {
+      const url = node.getAttribute("url");
+      if (typeof url === "string" && url !== "") lines.push(url);
+      return;
+    }
     if (node.nodeName === EMBED_TYPE) {
       const link = readLink(node);
       if (link.target || link.name) links.push(link);
