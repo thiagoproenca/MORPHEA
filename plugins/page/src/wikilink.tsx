@@ -2,6 +2,7 @@ import { createReactInlineContentSpec } from "@blocknote/react";
 import type { EditorContext, LinkRef, ResolvedLink, Workspace } from "@morphea/plugin-api";
 import { useCallback, useRef, useSyncExternalStore, type ReactElement } from "react";
 import { shorten } from "./link-menu";
+import { webAddress } from "./typed-links";
 import { WIKILINK_TYPE } from "./keys";
 
 /** O que o link precisa do app: vem do editor aberto (cada Página registra o seu). */
@@ -78,7 +79,11 @@ export const wikilinkSpec = createReactInlineContentSpec(
       const inside = block === undefined ? heading : block === null ? "bloco removido" : `“${shorten(block)}”`;
       const shown = here ? inside : heading ? `${targetName} › ${inside}` : targetName;
       const label = alias || shown;
-      const hint = here
+      // `[[https://…]]` de antes da correção: abre o site, não cria uma página com esse nome.
+      const web = target ? null : webAddress(heading ? `${name}#${heading}` : name);
+      const hint = web
+        ? `Abrir ${web} no navegador`
+        : here
         ? `Ir para ${block === undefined ? `“${heading}”` : "o bloco"}`
         : resolved.status === "ok"
           ? `Abrir “${shown}”`
@@ -87,6 +92,10 @@ export const wikilinkSpec = createReactInlineContentSpec(
             : `“${targetName}” ainda não existe: clique para criar`;
       const follow = async () => {
         if (!host) return;
+        if (web) {
+          host.workspace.openExternal?.(web);
+          return;
+        }
         const id = await host.workspace.followLink(link, host.node);
         if (!id || id === target || here) return;
         const now = host.workspace.resolveLink({ target: id, name });
@@ -95,7 +104,7 @@ export const wikilinkSpec = createReactInlineContentSpec(
       return (
         <span
           className="mo-wikilink"
-          data-status={block === null ? "missing" : resolved.status}
+          data-status={web ? "ok" : block === null ? "missing" : resolved.status}
           data-target={target || undefined}
           role="link"
           title={hint}

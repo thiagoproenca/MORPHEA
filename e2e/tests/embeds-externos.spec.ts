@@ -61,3 +61,32 @@ test("vídeo do YouTube embutido, troca para cartão e volta depois de recarrega
   expect(md).toContain("![](https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90)");
   expect(md).toContain("[pt.wikipedia.org](https://pt.wikipedia.org/wiki/SQL)");
 });
+
+test("endereço da web digitado: ![[https://…]], ![](https://…) e o menu do ![[ embutem o site; [[https://…]] vira link para ele", async ({ page }) => {
+  await page.goto("/");
+  await createSpace(page, "Faculdade");
+  await newDocument(page, "Aula");
+  await openDocument(page, "Aula");
+  await editor(page, "Aula").click();
+
+  await page.keyboard.type("![[https://www.youtube.com/watch?v=dQw4w9WgXcQ]]");
+  await expect(editor(page, "Aula").locator('iframe[src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"]')).toBeVisible();
+  await expect(editor(page, "Aula")).not.toContainText("![[");
+
+  await page.keyboard.type("![](https://vimeo.com/76979871)");
+  await expect(editor(page, "Aula").locator('iframe[src^="https://player.vimeo.com/video/76979871"]')).toBeVisible();
+
+  // Pelo menu, colando o endereço: a opção é o site, não uma página com esse nome.
+  await page.keyboard.type("![[");
+  await page.keyboard.insertText("https://www.openstreetmap.org/#map=15/-23.5/-46.6");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option", { name: /Embutir “openstreetmap.org”/ }).click();
+  await expect(editor(page, "Aula").locator('iframe[src^="https://www.openstreetmap.org/export/embed.html"]')).toBeVisible();
+
+  await page.keyboard.type("ver [[https://pt.wikipedia.org/wiki/SQL|SQL na Wikipédia]] depois");
+  const link = editor(page, "Aula").locator('a[href="https://pt.wikipedia.org/wiki/SQL"]');
+  await expect(link).toHaveText("SQL na Wikipédia");
+  await expect(editor(page, "Aula")).toContainText("ver SQL na Wikipédia depois");
+  // Nenhuma página nova foi criada com o endereço como nome.
+  await expect(page.getByRole("treeitem")).toHaveCount(1);
+});
