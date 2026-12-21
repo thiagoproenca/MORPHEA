@@ -18,7 +18,8 @@ import { pageEditorOptions } from "./options";
 import { linkHosts } from "./wikilink";
 import { WIKILINK_TYPE } from "./keys";
 import { EMBED_TYPE, WEB_EMBED_TYPE } from "./keys-embed";
-import { typedLinks } from "./typed-links";
+import { siteOf } from "./providers";
+import { typedLinks, webAddress } from "./typed-links";
 import type { pageSchema } from "./schema";
 
 type PageEditor = BlockNoteEditor<typeof pageSchema.blockSchema, typeof pageSchema.inlineContentSchema, typeof pageSchema.styleSchema>;
@@ -54,7 +55,9 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
       self: () => context.node.id,
       headingsOf: (id) => context.workspace.headingsOf?.(id) ?? [],
       embed: (instance, link) =>
-        insertEmbed(instance as PageEditor, { target: link.target, name: link.name, heading: link.heading }, false),
+        link.web
+          ? insertWebEmbed(instance as PageEditor, link.web, false)
+          : insertEmbed(instance as PageEditor, { target: link.target, name: link.name, heading: link.heading }, false),
     });
     editor.registerExtension(extension);
     return () => void editor.unregisterExtension("morphea-typed-links");
@@ -72,6 +75,23 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
   const linkItems = async (query: string): Promise<DefaultReactSuggestionItem[]> => {
     // "![[" é embed (ADR-041): o menu é o mesmo, o "!" antes do "[[" decide.
     const embed = blockText(editor).includes(`![[${query}`);
+    // Um endereço da web (`https://…`) é um site, não uma página com esse nome (ADR-042).
+    const bar = query.indexOf("|");
+    const web = webAddress(bar >= 0 ? query.slice(0, bar) : query);
+    if (web) {
+      const alias = bar >= 0 ? query.slice(bar + 1).trim() : "";
+      const site = siteOf(new URL(web));
+      return [
+        {
+          title: embed ? `Embutir “${site}”` : `Link para o site “${alias || site}”`,
+          subtext: embed ? "Site, vídeo ou mapa" : web,
+          onItemClick: () => {
+            if (embed) insertWebEmbed(editor, web);
+            else editor.insertInlineContent([{ type: "link", href: web, content: alias || web }, " "] as never);
+          },
+        },
+      ];
+    }
     const choices = linkChoices(
       context.workspace.documents(),
       query,
@@ -208,6 +228,19 @@ export function insertEmbed(
   props: { target: string; name: string; heading: string },
   bang = true,
 ): void {
+  insertBlockHere(editor, { type: EMBED_TYPE, props }, bang);
+}
+
+/** Um site, vídeo ou mapa embutido no lugar do cursor (ADR-042). */
+export function insertWebEmbed(editor: PageEditor, url: string, bang = true): void {
+  insertBlockHere(editor, { type: WEB_EMBED_TYPE, props: { url, mode: "embed" } }, bang);
+}
+
+/**
+ * Põe um bloco (embed) onde está o cursor: no lugar do parágrafo vazio, ou
+ * logo abaixo dele, e deixa uma linha nova para continuar escrevendo.
+ */
+function insertBlockHere(editor: PageEditor, insert: { type: string; props: object }, bang: boolean): void {
   const block = editor.getTextCursorPosition().block;
   const content = Array.isArray(block.content) ? [...block.content] : [];
   const last = content.at(-1);
@@ -220,10 +253,10 @@ export function insertEmbed(
   const empty = content.every((c) => "text" in c && c.text.trim() === "");
   let embed;
   if (empty && block.type === "paragraph") {
-    embed = editor.updateBlock(block, { type: EMBED_TYPE, props, content: undefined } as never);
+    embed = editor.updateBlock(block, { ...insert, content: undefined } as never);
   } else {
     editor.updateBlock(block, { content } as never);
-    [embed] = editor.insertBlocks([{ type: EMBED_TYPE, props } as never], block, "after");
+    [embed] = editor.insertBlocks([insert as never], block, "after");
   }
   if (!embed) return;
   const [next] = editor.insertBlocks([{ type: "paragraph" }], embed, "after");
