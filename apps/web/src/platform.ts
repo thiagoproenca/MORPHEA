@@ -33,6 +33,16 @@ async function userStore(): Promise<SpaceStore | null> {
   }
 }
 
+/** Cache do app (índices dos Spaces, ADR-044) no armazenamento privado do navegador. */
+async function cacheStore(): Promise<SpaceStore | null> {
+  try {
+    const root = await navigator.storage.getDirectory();
+    return new BrowserSpaceStore(await root.getDirectoryHandle("morphea-cache", { create: true }));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Diário de recuperação no `localStorage`, que o navegador grava na hora
  * (ADR-025). Ao fechar ou recarregar, a página não espera uma gravação
@@ -69,6 +79,7 @@ const folderAccess = supportsFolderAccess() && window.self === window.top;
 export const webPlatform: Platform = {
   id: "web",
   userStore,
+  cacheStore,
   recoveryJournal: localStorageJournal(),
   // Ctrl+W, Ctrl+N e Ctrl+T são do navegador e nem chegam à página (Ctrl+W fecharia a aba).
   keybindingOverrides: { "workbench.closeTab": "Alt+W", "explorer.newDocument": "Alt+N" },

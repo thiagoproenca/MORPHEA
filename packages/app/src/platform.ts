@@ -31,6 +31,11 @@ export interface Platform {
   /** Pasta das configurações do usuário; `null` quando nada pode ser guardado. */
   userStore(): Promise<SpaceStore | null>;
   /**
+   * Pasta de cache do app (ADR-044): o que pode ser refeito, como o índice de
+   * cada Space. Fica fora dos Spaces. Sem ela, nada é guardado em cache.
+   */
+  cacheStore?(): Promise<SpaceStore | null>;
+  /**
    * Diário de recuperação síncrono (ADR-025). Só a web precisa: lá a página
    * fecha sem esperar a gravação. No desktop, fechar a janela espera.
    */

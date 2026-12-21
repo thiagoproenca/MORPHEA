@@ -24,6 +24,7 @@ export {
   SpaceError,
   YjsSpace,
   type DocumentHandle,
+  type StoredDocument,
   type OpenSpaceOptions,
   type RecoveryJournal,
   type SpaceErrorCode,

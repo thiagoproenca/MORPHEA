@@ -20,6 +20,7 @@ import { Trash } from "../trash/Trash";
 import type { SpaceSession } from "../session";
 import { InformationBar, TaskBar } from "./Bars";
 import { CommandPalette } from "./CommandPalette";
+import { IndexCache, indexSignature } from "../knowledge/index-cache";
 import { registerWorkbenchCommands } from "./commands";
 import { installKeyboard } from "./keyboard";
 import { ConfirmDialog, Toasts } from "./Overlays";
@@ -66,7 +67,9 @@ export function Workbench(props: WorkbenchProps): ReactElement {
   const services = useMemo<WorkbenchServices>(() => {
     const ui = new UiStore();
     const overrides = props.keybindingOverrides ?? {};
-    const links = new LinkIndex(session, host);
+    // Cache do conteúdo lido (ADR-044): só decodifica o que mudou desde a última abertura.
+    const cache = session.indexCache ? new IndexCache(session.indexCache, indexSignature(host)) : undefined;
+    const links = new LinkIndex(session, host, cache);
     // Criada antes de começar a ler: recebe o conteúdo de cada documento lido.
     const search = new SearchIndex(session.tree, links);
     const assets = new AssetUrls(session.assets, (name, data, mime) => (props.saveFile ?? downloadFile)(name, data, mime));

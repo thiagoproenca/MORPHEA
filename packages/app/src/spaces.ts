@@ -25,6 +25,7 @@ function sessionFrom(
   folderName: string,
   hooks: Set<CloseHook>,
   layoutBackup: SpaceSession["layoutBackup"],
+  indexCache: SpaceSession["indexCache"],
 ): SpaceSession {
   return {
     addCloseHook: (hook) => {
@@ -32,6 +33,7 @@ function sessionFrom(
       return () => void hooks.delete(hook);
     },
     ...(layoutBackup ? { layoutBackup } : {}),
+    ...(indexCache ? { indexCache } : {}),
     id: space.id,
     get name() {
       return space.name ?? folderName;
@@ -49,6 +51,7 @@ function sessionFrom(
     },
     onSaveState: (listener) => space.onSaveState(listener),
     openDocument: (id) => space.openDocument(id),
+    peekDocument: (id) => space.peekDocument(id),
     flush: () => space.flush(),
     assets: space.assets,
   };
@@ -74,7 +77,14 @@ async function attach(app: App, space: YjsSpace, files: SpaceStore, folderName: 
   const stopSnippets = app.settings.watch(["appearance.cssSnippets"], () => void applySnippets());
   await app.host.sync();
   return {
-    session: sessionFrom(space, files, folderName, hooks, backedUp ? { journal: backedUp, key: `${space.id}/layout` } : undefined),
+    session: sessionFrom(
+      space,
+      files,
+      folderName,
+      hooks,
+      backedUp ? { journal: backedUp, key: `${space.id}/layout` } : undefined,
+      kind === "demo" ? undefined : await indexCacheFor(app, space.id),
+    ),
     kind,
     journal: () => {
       for (const hook of hooks) hook.journal();
@@ -92,6 +102,17 @@ async function attach(app: App, space: YjsSpace, files: SpaceStore, folderName: 
       await space.close();
     },
   };
+}
+
+/**
+ * Arquivo do cache do índice de um Space (ADR-044), no cache do app: fora da
+ * pasta, para não ir junto numa sincronização. Sem cache, abre lendo tudo.
+ */
+async function indexCacheFor(app: App, spaceId: string): Promise<SpaceSession["indexCache"]> {
+  const store = await app.platform.cacheStore?.().catch(() => null);
+  if (!store) return undefined;
+  const path = `indices/${spaceId}.json`;
+  return { read: () => store.read(path), write: (data) => store.write(path, data) };
 }
 
 /**

@@ -116,3 +116,40 @@ describe("Arquivo de 0 byte", () => {
     await expect(openSpace(store)).rejects.toMatchObject({ code: "not-found" });
   });
 });
+
+describe("peekDocument: o documento como está gravado, para o índice", () => {
+  it("dá o hash dos bytes e lê sem abrir; muda o hash quando o conteúdo muda", async () => {
+    const store = new MemorySpaceStore();
+    const space = await openSpace(store, { create: true, ...ids("S", "d1") });
+    space.tree.createDocument({ name: "Ideia", docType: "text" });
+    const empty = await space.peekDocument("d1");
+    expect(empty?.hash).toMatch(/^[0-9a-f]{64}$/);
+
+    const handle = await space.openDocument("d1");
+    handle.doc.getText("text").insert(0, "conteúdo");
+    // Aberto: o arquivo pode estar atrás do que está na tela.
+    expect(await space.peekDocument("d1")).toBeNull();
+    await handle.release();
+
+    const stored = await space.peekDocument("d1");
+    expect(stored?.hash).not.toBe(empty?.hash);
+    const doc = stored?.load();
+    expect(doc?.getText("text").toString()).toBe("conteúdo");
+    doc?.destroy();
+    // Ler pelo peek não deixa o documento aberto.
+    expect(await space.peekDocument("d1")).not.toBeNull();
+    expect(await space.peekDocument("nao-existe")).toBeNull();
+  });
+
+  it("com cópia no diário de recuperação, o arquivo não vale: null", async () => {
+    const store = new MemorySpaceStore();
+    const journal = new MemoryJournal();
+    const space = await openSpace(store, { create: true, journal, ...ids("S", "d1") });
+    space.tree.createDocument({ name: "Ideia", docType: "text" });
+    const handle = await space.openDocument("d1");
+    handle.doc.getText("text").insert(0, "só no diário");
+    space.writeJournal();
+    const reopened = await openSpace(store, { journal });
+    expect(await reopened.peekDocument("d1")).toBeNull();
+  });
+});
