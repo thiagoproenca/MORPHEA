@@ -86,3 +86,27 @@ export function textHeadings(text: string): { text: string; end: number }[] {
   }
   return out;
 }
+
+/**
+ * A seção de um título da Nota (ADR-041): da linha do título até o próximo de
+ * nível igual ou maior. `null` se o título não existe; sem título, tudo.
+ */
+export function textSection(text: string, heading: string | undefined, fold: (s: string) => string): string | null {
+  if (!heading) return text;
+  const lines = text.split("\n");
+  const levelOf = (line: string) => /^ {0,3}(#{1,6})[ \t]/.exec(line)?.[1]?.length ?? 0;
+  const wanted = fold(heading);
+  const start = lines.findIndex((line) => {
+    const m = HEADING.exec(line);
+    return !!m?.[1] && fold(m[1]) === wanted;
+  });
+  if (start < 0) return null;
+  const level = levelOf(lines[start] as string);
+  let end = start + 1;
+  while (end < lines.length) {
+    const l = levelOf(lines[end] as string);
+    if (l > 0 && l <= level) break;
+    end++;
+  }
+  return lines.slice(start, end).join("\n");
+}

@@ -1,5 +1,6 @@
 import type { LinkRef, Y } from "@morphea/plugin-api";
 import { WIKILINK_TYPE } from "./keys";
+import { EMBED_TYPE } from "./keys-embed";
 
 export interface PageText {
   /** Uma linha por bloco com texto, na ordem do documento. */
@@ -37,6 +38,12 @@ export function pageText(fragment: Y.XmlFragment): PageText {
   const links: LinkRef[] = [];
   const visit = (node: XmlNode): void => {
     if (!isElement(node)) return;
+    // `![[Nome]]` conta como link, como no Obsidian (ADR-041).
+    if (node.nodeName === EMBED_TYPE) {
+      const link = readLink(node);
+      if (link.target || link.name) links.push(link);
+      return;
+    }
     let line = "";
     for (const child of node.toArray() as XmlNode[]) {
       if (isText(child)) line += plain(child);
@@ -70,7 +77,7 @@ function readLink(element: Y.XmlElement): LinkRef {
 function* wikilinks(node: Y.XmlFragment | Y.XmlElement): Generator<Y.XmlElement> {
   for (const child of node.toArray() as XmlNode[]) {
     if (!isElement(child)) continue;
-    if (child.nodeName === WIKILINK_TYPE) yield child;
+    if (child.nodeName === WIKILINK_TYPE || child.nodeName === EMBED_TYPE) yield child;
     else yield* wikilinks(child);
   }
 }

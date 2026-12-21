@@ -16,6 +16,7 @@ import { MarkdownView } from "./MarkdownView";
 import { Icon, useServices, useTree, useUi, type OpenOptions, type WorkbenchServices } from "../workbench/services";
 import { DocumentHeader } from "../header/DocumentHeader";
 import { documentOptions, documentStyle } from "../header/DocumentOptions";
+import { documentAssets } from "../assets/assets";
 import { canImport, creatableTypes, pickAndImport } from "../assets/import";
 import { CoverPicker } from "../header/CoverPicker";
 import { IconPicker } from "../header/IconPicker";
@@ -156,28 +157,14 @@ function DocumentPanel(props: IDockviewPanelProps<DocumentPanelParams>): ReactEl
           return;
         }
         release = handle.release;
+        const assets = documentAssets(services.assets, services.ui.toast);
         instance = type.mount(container, {
           doc: handle.doc,
           node,
           readOnly,
           workspace,
           // Anexos (ADR-040): passar do limite ou falhar ao gravar avisa a pessoa.
-          ...(services.assets.available
-            ? {
-                assets: {
-                  upload: (file: File) =>
-                    services.assets.upload(file).catch((error: unknown) => {
-                      services.ui.toast(error instanceof Error ? error.message : "Não foi possível enviar o arquivo", "error");
-                      throw error;
-                    }),
-                  url: (ref: string) => services.assets.url(ref),
-                  download: (ref: string, name: string) =>
-                    services.assets.download(ref, name).catch((error: unknown) => {
-                      services.ui.toast(error instanceof Error ? error.message : "Não foi possível salvar a cópia", "error");
-                    }),
-                },
-              }
-            : {}),
+          ...(assets ? { assets } : {}),
         });
         editors.set(props.api.id, { node, docType, instance });
         // Editar fixa a aba provisória. Só conta mudança feita com o foco no

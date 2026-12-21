@@ -125,3 +125,110 @@
 :root .bn-root .bn-panel input[type="file"]::file-selector-button:hover {
   background: var(--mo-bg-hover);
 }
+
+/* Página embutida em outra (ADR-041): só leitura, desenhada sem o editor. */
+.mo-page-embed-block {
+  width: 100%;
+}
+
+.mo-page-embed {
+  font-family: var(--mo-doc-font, var(--mo-font-text));
+  font-size: var(--mo-doc-font-size, var(--mo-font-size-text));
+  line-height: 1.6;
+  color: var(--mo-text);
+}
+
+.mo-page-embed > :first-child {
+  margin-top: 0;
+}
+
+.mo-page-embed > :last-child {
+  margin-bottom: 0;
+}
+
+.mo-page-embed h1,
+.mo-page-embed h2,
+.mo-page-embed h3,
+.mo-page-embed h4,
+.mo-page-embed h5,
+.mo-page-embed h6 {
+  margin: 0.8em 0 0.3em;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.mo-page-embed h1 { font-size: 1.6em; }
+.mo-page-embed h2 { font-size: 1.35em; }
+.mo-page-embed h3 { font-size: 1.15em; }
+
+.mo-page-embed p,
+.mo-page-embed ul,
+.mo-page-embed ol,
+.mo-page-embed blockquote,
+.mo-page-embed pre,
+.mo-page-embed figure,
+.mo-page-embed table {
+  margin: 0.3em 0;
+}
+
+.mo-page-embed ul,
+.mo-page-embed ol {
+  padding-left: 1.5em;
+}
+
+/* O BlockNote zera os marcadores de lista; no embed eles voltam. */
+.mo-page-embed ul {
+  list-style: disc;
+}
+
+.mo-page-embed ol {
+  list-style: decimal;
+}
+
+.mo-page-embed blockquote {
+  padding-left: var(--mo-space-3);
+  border-left: 3px solid var(--mo-border);
+  color: var(--mo-text-muted);
+}
+
+.mo-page-embed pre,
+.mo-page-embed code {
+  font-family: var(--mo-font-mono);
+  font-size: 0.9em;
+}
+
+.mo-page-embed pre {
+  padding: var(--mo-space-2) var(--mo-space-3);
+  border-radius: var(--mo-radius-control);
+  background: var(--mo-bg-panel);
+  white-space: pre-wrap;
+}
+
+.mo-page-embed img,
+.mo-page-embed video {
+  max-width: 100%;
+  border-radius: var(--mo-radius-control);
+}
+
+.mo-page-embed table {
+  border-collapse: collapse;
+}
+
+.mo-page-embed td {
+  padding: var(--mo-space-1) var(--mo-space-2);
+  border: 1px solid var(--mo-border);
+}
+
+.mo-page-embed figcaption {
+  color: var(--mo-text-muted);
+  font-size: var(--mo-font-size-small);
+}
+
+.mo-page-embed .mo-wikilink {
+  cursor: pointer;
+}
+
+.mo-page-embed hr {
+  border: 0;
+  border-top: 1px solid var(--mo-border);
+}

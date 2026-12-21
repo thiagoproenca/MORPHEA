@@ -207,3 +207,52 @@ body.mo-resizing * {
 :root[data-theme="dark"] .mo-metadata input[type="date"] {
   color-scheme: dark;
 }
+
+/* Documento embutido, `![[Nome]]` (ADR-041): faixa de destaque à esquerda, como no Obsidian. */
+.mo-embed {
+  margin: var(--mo-space-1) 0;
+  border: 1px solid var(--mo-border);
+  border-left: 3px solid var(--mo-accent);
+  border-radius: var(--mo-radius-control);
+  background: var(--mo-bg-editor);
+  color: var(--mo-text);
+}
+
+.mo-embed-header {
+  display: block;
+  width: 100%;
+  padding: var(--mo-space-1) var(--mo-space-3);
+  border: 0;
+  border-bottom: 1px solid var(--mo-border);
+  background: transparent;
+  color: var(--mo-text-muted);
+  font: inherit;
+  font-size: var(--mo-font-size-small);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mo-embed-header:hover {
+  color: var(--mo-accent);
+}
+
+.mo-embed[data-status="missing"] .mo-embed-header,
+.mo-embed[data-status="trashed"] .mo-embed-header {
+  color: var(--mo-text-faint);
+  font-style: italic;
+}
+
+/* Um documento comprido rola por dentro do embed, sem ocupar a página toda. */
+.mo-embed-body {
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+  overflow: auto;
+  padding: var(--mo-space-2) var(--mo-space-3);
+}
+
+.mo-embed-message {
+  margin: 0;
+  color: var(--mo-text-faint);
+  font-size: var(--mo-font-size-small);
+}

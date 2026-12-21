@@ -67,3 +67,26 @@ export class AssetUrls implements DocumentAssets {
     this.urls.clear();
   }
 }
+
+/**
+ * Anexos como os editores recebem (API 0.2.3): passar do limite ou falhar ao
+ * gravar avisa a pessoa.
+ */
+export function documentAssets(
+  assets: AssetUrls,
+  toast: (message: string, kind: "error") => void,
+): DocumentAssets | undefined {
+  if (!assets.available) return undefined;
+  return {
+    upload: (file: File) =>
+      assets.upload(file).catch((error: unknown) => {
+        toast(error instanceof Error ? error.message : "Não foi possível enviar o arquivo", "error");
+        throw error;
+      }),
+    url: (ref: string) => assets.url(ref),
+    download: (ref: string, name: string) =>
+      assets.download(ref, name).catch((error: unknown) => {
+        toast(error instanceof Error ? error.message : "Não foi possível salvar a cópia", "error");
+      }),
+  };
+}

@@ -191,6 +191,23 @@ export interface DocumentTypeDefinition {
    * tipo que o aceitar, cria o documento e chama `write`. API 0.2.4.
    */
   readonly importFile?: FileImporter;
+  /**
+   * Mostra o documento dentro de outro, só para leitura (`![[Nome]]`,
+   * ADR-041): o conteúdo inteiro ou só a seção de `heading`. Deve acompanhar
+   * as mudanças do documento. Sem isto, o app monta o editor em modo leitura,
+   * sem seções. Embeds dentro dele aparecem como link, sem abrir de novo. API 0.2.6.
+   */
+  embed?(container: HTMLElement, context: EmbedContext): EditorInstance;
+}
+
+/** O que `embed` recebe: o documento embutido e, se houver, o título da seção. */
+export interface EmbedContext {
+  readonly doc: Y.Doc;
+  readonly node: TreeNode;
+  readonly workspace: Workspace;
+  readonly assets?: DocumentAssets;
+  /** Só a seção deste título (`![[Nome#Título]]`), do título até o próximo de nível igual ou maior. */
+  readonly heading?: string;
 }
 
 /** Arquivo do computador que virou anexo do Space, para `importFile.write`. */
@@ -255,6 +272,12 @@ export interface Workspace {
   followLink(link: LinkRef, from: TreeNode): Promise<string | null>;
   /** Títulos de um documento, na ordem, para o menu `[[Nome#`. API 0.2.5. */
   headingsOf?(id: string): readonly string[];
+  /**
+   * Mostra em `container` o documento de um link embutido (`![[Nome]]`): um
+   * cabeçalho com o nome (clique segue o link) e o conteúdo só para leitura.
+   * Cuida de alvo inexistente, na lixeira e de embed de si mesmo. API 0.2.6.
+   */
+  mountEmbed?(container: HTMLElement, link: LinkRef, from: TreeNode): Disposable;
   /** Avisa quando documentos são criados, renomeados, movidos ou excluídos. API 0.2. */
   onDocumentsChange(listener: () => void): Unsubscribe;
 }

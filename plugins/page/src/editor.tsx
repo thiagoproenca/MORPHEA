@@ -11,6 +11,7 @@ import { fold, linkChoices } from "./link-menu";
 import { pageEditorOptions } from "./options";
 import { linkHosts } from "./wikilink";
 import { WIKILINK_TYPE } from "./keys";
+import { EMBED_TYPE } from "./keys-embed";
 import type { pageSchema } from "./schema";
 
 type PageEditor = BlockNoteEditor<typeof pageSchema.blockSchema, typeof pageSchema.inlineContentSchema, typeof pageSchema.styleSchema>;
@@ -48,28 +49,42 @@ function Page(props: { context: EditorContext; onEditor(editor: PageEditor): voi
     return context.workspace.onDocumentsChange(label);
   }, [editor, context]);
   const scheme = useScheme(document);
-  const linkItems = async (query: string): Promise<DefaultReactSuggestionItem[]> =>
-    linkChoices(context.workspace.documents(), query, context.node.id, (id) => context.workspace.headingsOf?.(id) ?? []).map((choice) => ({
-      title: choice.heading
-        ? `${choice.name ? `${choice.name} › ` : ""}${choice.heading}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`
-        : `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
-      subtext: choice.heading
-        ? choice.name
-          ? "Título"
-          : "Título desta página"
-        : choice.target
-          ? choice.path || "Raiz do Space"
-          : "Ainda não existe: a página é criada ao clicar no link",
-      onItemClick: () => {
-        editor.insertInlineContent([
-          {
-            type: WIKILINK_TYPE,
-            props: { target: choice.target, name: choice.name, alias: choice.alias ?? "", heading: choice.heading ?? "" },
+  const linkItems = async (query: string): Promise<DefaultReactSuggestionItem[]> => {
+    // "![[" é embed (ADR-041): o menu é o mesmo, o "!" antes do "[[" decide.
+    const embed = blockText(editor).includes(`![[${query}`);
+    return linkChoices(context.workspace.documents(), query, context.node.id, (id) => context.workspace.headingsOf?.(id) ?? []).map(
+      (choice) => {
+        const what = choice.heading ? `${choice.name ? `${choice.name} › ` : ""}${choice.heading}` : choice.name;
+        return {
+          title: embed
+            ? `Embutir “${what}”`
+            : choice.heading
+              ? `${what}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`
+              : `${choice.target ? choice.name : `Link para “${choice.name}”`}${choice.alias ? `, mostrando “${choice.alias}”` : ""}`,
+          subtext: choice.heading
+            ? choice.name
+              ? "Título"
+              : "Título desta página"
+            : choice.target
+              ? choice.path || "Raiz do Space"
+              : "Ainda não existe: a página é criada ao clicar no link",
+          onItemClick: () => {
+            if (embed) {
+              insertEmbed(editor, { target: choice.target, name: choice.name, heading: choice.heading ?? "" });
+              return;
+            }
+            editor.insertInlineContent([
+              {
+                type: WIKILINK_TYPE,
+                props: { target: choice.target, name: choice.name, alias: choice.alias ?? "", heading: choice.heading ?? "" },
+              },
+              " ",
+            ]);
           },
-          " ",
-        ]);
+        };
       },
-    }));
+    );
+  };
   return (
     <BlockNoteView editor={editor} theme={scheme} editable={!context.readOnly}>
       <SuggestionMenuController triggerCharacter="[[" getItems={linkItems} />
@@ -124,4 +139,37 @@ function revealHeading(editor: PageEditor, heading: string): boolean {
   editor.focus();
   editor.domElement?.querySelector(`[data-id="${CSS.escape(found)}"]`)?.scrollIntoView({ block: "start" });
   return true;
+}
+
+/** Texto do bloco onde está o cursor. */
+function blockText(editor: PageEditor): string {
+  const content = editor.getTextCursorPosition().block.content;
+  return Array.isArray(content) ? content.map((c) => ("text" in c ? c.text : "")).join("") : "";
+}
+
+/**
+ * Troca o "!" que sobrou do "![[" por um bloco de embed. Num parágrafo que só
+ * tinha isso, o bloco vira o embed; senão o embed vem logo depois. Depois dele,
+ * uma linha vazia para continuar escrevendo.
+ */
+function insertEmbed(editor: PageEditor, props: { target: string; name: string; heading: string }): void {
+  const block = editor.getTextCursorPosition().block;
+  const content = Array.isArray(block.content) ? [...block.content] : [];
+  const last = content.at(-1);
+  if (last && "text" in last && last.text.endsWith("!")) {
+    const text = last.text.slice(0, -1);
+    if (text) content[content.length - 1] = { ...last, text };
+    else content.pop();
+  }
+  const empty = content.every((c) => "text" in c && c.text.trim() === "");
+  let embed;
+  if (empty && block.type === "paragraph") {
+    embed = editor.updateBlock(block, { type: EMBED_TYPE, props, content: undefined } as never);
+  } else {
+    editor.updateBlock(block, { content } as never);
+    [embed] = editor.insertBlocks([{ type: EMBED_TYPE, props } as never], block, "after");
+  }
+  if (!embed) return;
+  const [next] = editor.insertBlocks([{ type: "paragraph" }], embed, "after");
+  if (next) editor.setTextCursorPosition(next, "start");
 }

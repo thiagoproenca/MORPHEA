@@ -1,5 +1,6 @@
 import { definePlugin, type EditorContext, type EditorInstance } from "@morphea/plugin-api";
 import { pageToMarkdown } from "./markdown";
+import { mountPageEmbed } from "./preview";
 import { pageText, renameLinks, retargetLinks } from "./content";
 import { FRAGMENT_KEY } from "./keys";
 import { fold } from "./link-menu";
@@ -56,7 +57,7 @@ export default definePlugin({
     id: "page",
     name: "Página",
     version: "0.1.0",
-    minApiVersion: "0.2.5",
+    minApiVersion: "0.2.6",
     description: "Documentos em blocos, como no Notion: títulos, listas, tarefas, código, citações e tabelas.",
     author: "MORPHÈA",
   },
@@ -67,6 +68,8 @@ export default definePlugin({
       icon: "file-text",
       createLabel: "Nova página",
       mount: mountLazily,
+      // `![[Página]]` dentro de outra: desenho só para leitura, sem o editor (ADR-041).
+      embed: mountPageEmbed,
       exporter: {
         extension: "md",
         mimeType: "text/markdown;charset=utf-8",
